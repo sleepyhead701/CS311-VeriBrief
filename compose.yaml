@@ -1,0 +1,15 @@
+services:
+  veribrief:
+    build: .
+    ports:
+      - "127.0.0.1:7860:7860"
+    volumes:
+      - veribrief-data:/app/data
+    environment:
+      - GRADIO_ANALYTICS_ENABLED=False
+      - GRADIO_RUN_HISTORY=False
+    # To use persisted API settings, copy .env.example to .env and uncomment:
+    # env_file: .env
+    restart: unless-stopped
+volumes:
+  veribrief-data:
