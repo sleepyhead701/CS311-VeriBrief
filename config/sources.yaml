@@ -1,0 +1,37 @@
+# Public feed/API endpoints. Fetching a feed does not grant republication rights.
+sources:
+  - id: huggingface
+    name: Hugging Face Blog
+    kind: rss
+    url: https://huggingface.co/blog/feed.xml
+    notes: RSS; prefer feed body. Full-page extraction respects robots.txt. Internal study only.
+  - id: python
+    name: Python Software Foundation Blog
+    kind: rss
+    url: https://blog.python.org/feeds/posts/default?alt=rss
+    notes: Official blog feed; keep source links and attribution.
+  - id: cloudflare
+    name: Cloudflare Blog
+    kind: rss
+    url: https://blog.cloudflare.com/rss/
+    notes: Official RSS. Extract pages only if allowed by robots.txt. No full-text redistribution.
+  - id: github-fastapi
+    name: FastAPI GitHub Releases
+    kind: github
+    url: https://api.github.com/repos/fastapi/fastapi/releases
+    notes: Public release notes through GitHub REST API; unauthenticated rate limits apply.
+  - id: github-langgraph
+    name: LangGraph GitHub Releases
+    kind: github
+    url: https://api.github.com/repos/langchain-ai/langgraph/releases
+    notes: Public releases; retain repository and release provenance.
+  - id: arxiv
+    name: arXiv cs.CL
+    kind: arxiv
+    url: https://export.arxiv.org/api/query
+    notes: Abstracts only, NOT full papers. At least 3 seconds between API requests; one request per collection.
+  - id: hackernews
+    name: Hacker News
+    kind: hackernews
+    url: https://hacker-news.firebaseio.com/v0
+    notes: HN metadata is not the linked article. Fetch linked pages only when public and robots-allowed; otherwise skip.
