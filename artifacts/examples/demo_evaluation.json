@@ -1,0 +1,94 @@
+{
+  "dataset": "synthetic_fixture",
+  "warning": "Controlled software smoke test, NOT human-labeled research results. Extractive source copying makes faithfulness trivial; 30 injected errors reuse a small set of source sentences.",
+  "ranking": [
+    {
+      "profile": "llm-student",
+      "method": "recency",
+      "nDCG@10": 0.6683063269107928,
+      "precision@10": 0.6,
+      "n_labeled": 30
+    },
+    {
+      "profile": "llm-student",
+      "method": "bm25",
+      "nDCG@10": 1.0,
+      "precision@10": 1.0,
+      "n_labeled": 30
+    },
+    {
+      "profile": "llm-student",
+      "method": "hybrid_lsa",
+      "nDCG@10": 1.0,
+      "precision@10": 1.0,
+      "n_labeled": 30
+    },
+    {
+      "profile": "backend-engineer",
+      "method": "recency",
+      "nDCG@10": 0.2583297509898471,
+      "precision@10": 0.3,
+      "n_labeled": 30
+    },
+    {
+      "profile": "backend-engineer",
+      "method": "bm25",
+      "nDCG@10": 1.0,
+      "precision@10": 1.0,
+      "n_labeled": 30
+    },
+    {
+      "profile": "backend-engineer",
+      "method": "hybrid_lsa",
+      "nDCG@10": 1.0,
+      "precision@10": 1.0,
+      "n_labeled": 30
+    }
+  ],
+  "dedup": {
+    "n": 200,
+    "tp": 4,
+    "fp": 0,
+    "fn": 0,
+    "tn": 196,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "accuracy": 1.0,
+    "f1_95ci": [
+      0.0,
+      1.0
+    ],
+    "accuracy_95ci": [
+      1.0,
+      1.0
+    ],
+    "method": "paired nonparametric item bootstrap; seed=311; independence assumption may fail for shared events"
+  },
+  "claim_error_detection": {
+    "n": 109,
+    "tp": 30,
+    "fp": 0,
+    "fn": 0,
+    "tn": 79,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "accuracy": 1.0,
+    "f1_95ci": [
+      1.0,
+      1.0
+    ],
+    "accuracy_95ci": [
+      1.0,
+      1.0
+    ],
+    "method": "paired nonparametric item bootstrap; seed=311; independence assumption may fail for shared events"
+  },
+  "injected_error_count": 30,
+  "injected_unique_source_sentences": 11,
+  "supported_probe_count": 79,
+  "injected_error_recall": 1.0,
+  "rank_confidence_interval": null,
+  "rank_ci_note": "Only two synthetic reader profiles; too few independent queries for a meaningful CI"
+}

@@ -1,0 +1,44 @@
+{
+  "checked_at_utc": "2026-12-07T16:36:54.361881+00:00",
+  "automated_tests": {
+    "passed": 45,
+    "failed": 0,
+    "junit": "artifacts/checks/tests.xml",
+    "statement_coverage_percent": 74.29
+  },
+  "checks": {
+    "ruff": "passed",
+    "uv_lock": "passed",
+    "wheel_and_sdist": "passed",
+    "clean_wheel_install_outside_checkout": "passed",
+    "compose_config": "passed",
+    "docker_image": "not_run_daemon_unavailable",
+    "browser_design_round_2": "PASS",
+    "browser_generate_keyboard_and_pointer": "passed",
+    "browser_annotation_load": "passed"
+  },
+  "live_collection": {
+    "sources": 7,
+    "articles": 16,
+    "full_text": 9,
+    "release_notes": 6,
+    "abstract": 1,
+    "window_days": 30
+  },
+  "live_llm_jev": "not_run_no_api_keys",
+  "pretrained_weights": "adapters_tested_with_stubs_weights_not_downloaded",
+  "package_versions": {
+    "veribrief": "0.1.0",
+    "gradio": "6.33.0",
+    "langgraph": "1.2.25",
+    "pydantic": "2.14.4",
+    "httpx": "0.29.0",
+    "numpy": "2.5.5"
+  },
+  "limitations": [
+    "Synthetic smoke results are not research evidence",
+    "Human labels and reader study pending",
+    "Docker daemon unavailable",
+    "Model API integrations checked using HTTP mocks, not real credentials"
+  ]
+}

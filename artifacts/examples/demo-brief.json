@@ -1,0 +1,2042 @@
+{
+  "run_id": "run_144e03c148c047c4",
+  "created_at": "2026-12-07T16:28:06.252500Z",
+  "profile": {
+    "id": "llm-student",
+    "name": "Sinh viên LLM & AI Agents",
+    "interests": [
+      "large language models LLM",
+      "retrieval augmented generation RAG",
+      "AI agents tool calling",
+      "model evaluation embeddings inference"
+    ],
+    "excluded_topics": [
+      "gaming",
+      "advertising"
+    ],
+    "description": "Practical research, reproducible evaluations, open models and agent systems."
+  },
+  "options": {
+    "dataset": "demo",
+    "mode": "demo",
+    "backend": "local",
+    "embedding": "lsa",
+    "top_k": 10,
+    "candidate_k": 50,
+    "days": 7,
+    "as_of": "2026-12-07T12:15:00Z",
+    "deduplicate": true,
+    "history": true,
+    "verify": true,
+    "routing": true,
+    "multi_agent": true,
+    "translate": false,
+    "max_rounds": 2
+  },
+  "status": "completed",
+  "mode": "demo",
+  "backend": "local",
+  "verification_backend": "local",
+  "items": [
+    {
+      "id": "item_48092b0e34f4edc2",
+      "title": "Linden Labs releases Birch Model",
+      "article_ids": [
+        "a_0bca149ce8125e11"
+      ],
+      "url": "https://news-5.example/demo/5",
+      "source": "Demo source 5",
+      "published_at": "2026-12-03T08:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 1.0,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Linden Labs has released Birch Model, an open language model with 3 billion parameters. The release includes model weights, an evaluation script and a model card. The Birch Model announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_7a37d6f55bdf74b7",
+          "text": "Linden Labs has released Birch Model, an open language model with 3 billion parameters.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 0,
+              "quote": "Linden Labs has released Birch Model, an open language model with 3 billion parameters.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_65f4eabd1ad472f8",
+          "text": "The release includes model weights, an evaluation script and a model card.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 1,
+              "quote": "The release includes model weights, an evaluation script and a model card.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_30c5fdc5b1eda7d8",
+          "text": "The Birch Model announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 2,
+              "quote": "The Birch Model announcement includes documentation and a reproducible example.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_7a37d6f55bdf74b7",
+          "text": "Linden Labs has released Birch Model, an open language model with 3 billion parameters.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 0,
+              "quote": "Linden Labs has released Birch Model, an open language model with 3 billion parameters.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_65f4eabd1ad472f8",
+          "text": "The release includes model weights, an evaluation script and a model card.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 1,
+              "quote": "The release includes model weights, an evaluation script and a model card.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_30c5fdc5b1eda7d8",
+          "text": "The Birch Model announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 2,
+              "quote": "The Birch Model announcement includes documentation and a reproducible example.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [],
+      "what_changed": "",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_5600c01e6dece7a2",
+      "title": "Sequoia Research releases Agent Memory",
+      "article_ids": [
+        "a_8cffd625a5f94599"
+      ],
+      "url": "https://news-4.example/demo/10",
+      "source": "Demo source 4",
+      "published_at": "2026-12-04T03:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.9838709677419354,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Sequoia Research has released Agent Memory, a memory store for long-running agents. User-scoped records include provenance and can be deleted individually. The Agent Memory announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_6328a1b4e7756bf1",
+          "text": "Sequoia Research has released Agent Memory, a memory store for long-running agents.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 0,
+              "quote": "Sequoia Research has released Agent Memory, a memory store for long-running agents.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d21e8eac2eb01739",
+          "text": "User-scoped records include provenance and can be deleted individually.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 1,
+              "quote": "User-scoped records include provenance and can be deleted individually.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_30ba7c422212f922",
+          "text": "The Agent Memory announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 2,
+              "quote": "The Agent Memory announcement includes documentation and a reproducible example.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_6328a1b4e7756bf1",
+          "text": "Sequoia Research has released Agent Memory, a memory store for long-running agents.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 0,
+              "quote": "Sequoia Research has released Agent Memory, a memory store for long-running agents.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d21e8eac2eb01739",
+          "text": "User-scoped records include provenance and can be deleted individually.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 1,
+              "quote": "User-scoped records include provenance and can be deleted individually.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_30ba7c422212f922",
+          "text": "The Agent Memory announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 2,
+              "quote": "The Agent Memory announcement includes documentation and a reproducible example.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [],
+      "what_changed": "",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_87d6641ecd017383",
+      "title": "Juniper Research releases Cedar Agent",
+      "article_ids": [
+        "a_78db67d0a65338ae",
+        "a_b974127906b1b3ec"
+      ],
+      "url": "https://news-2.example/demo/2",
+      "source": "Demo source 2",
+      "published_at": "2026-12-06T11:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.9606894841269841,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Juniper Research has released Cedar Agent, an agent toolkit with 12 built-in tools. Tool execution runs in an isolated process and requires an explicit allowlist. The Cedar Agent announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_0bc5e6b833d84569",
+          "text": "Juniper Research has released Cedar Agent, an agent toolkit with 12 built-in tools.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 0,
+              "quote": "Juniper Research has released Cedar Agent, an agent toolkit with 12 built-in tools.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d08827dbd4c5a775",
+          "text": "Tool execution runs in an isolated process and requires an explicit allowlist.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 1,
+              "quote": "Tool execution runs in an isolated process and requires an explicit allowlist.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_1f118d0eb9656564",
+          "text": "The Cedar Agent announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 2,
+              "quote": "The Cedar Agent announcement includes documentation and a reproducible example.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_0bc5e6b833d84569",
+          "text": "Juniper Research has released Cedar Agent, an agent toolkit with 12 built-in tools.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 0,
+              "quote": "Juniper Research has released Cedar Agent, an agent toolkit with 12 built-in tools.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d08827dbd4c5a775",
+          "text": "Tool execution runs in an isolated process and requires an explicit allowlist.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 1,
+              "quote": "Tool execution runs in an isolated process and requires an explicit allowlist.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_1f118d0eb9656564",
+          "text": "The Cedar Agent announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 2,
+              "quote": "The Cedar Agent announcement includes documentation and a reproducible example.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [
+        {
+          "id": "a_a62cdf78da18dae7",
+          "title": "Cedar Agent development preview",
+          "url": "https://archive.example/demo/2",
+          "published_at": "2026-11-22T12:00:00+00:00",
+          "excerpt": "Juniper Research announced a development preview of Cedar Agent."
+        }
+      ],
+      "what_changed": "Current source: “Juniper Research has released Cedar Agent, an agent toolkit with 12 built-in tools.” Earlier source: “Juniper Research announced a development preview of Cedar Agent.”",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_de7b64d8f11dd64d",
+      "title": "Orchid AI releases VectorKit",
+      "article_ids": [
+        "a_11eedde0bf6dc5e8"
+      ],
+      "url": "https://news-3.example/demo/9",
+      "source": "Demo source 3",
+      "published_at": "2026-12-05T04:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.9533577533577533,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Orchid AI has released VectorKit, a hybrid retrieval toolkit combining BM25 and dense embeddings. Ranking uses reciprocal rank fusion before applying a cross-encoder. The VectorKit announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_dc68c2d51e5c08c3",
+          "text": "Orchid AI has released VectorKit, a hybrid retrieval toolkit combining BM25 and dense embeddings.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 0,
+              "quote": "Orchid AI has released VectorKit, a hybrid retrieval toolkit combining BM25 and dense embeddings.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_12d53dd2bca002bd",
+          "text": "Ranking uses reciprocal rank fusion before applying a cross-encoder.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 1,
+              "quote": "Ranking uses reciprocal rank fusion before applying a cross-encoder.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_ebd22649b990add8",
+          "text": "The VectorKit announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 2,
+              "quote": "The VectorKit announcement includes documentation and a reproducible example.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_dc68c2d51e5c08c3",
+          "text": "Orchid AI has released VectorKit, a hybrid retrieval toolkit combining BM25 and dense embeddings.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 0,
+              "quote": "Orchid AI has released VectorKit, a hybrid retrieval toolkit combining BM25 and dense embeddings.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_12d53dd2bca002bd",
+          "text": "Ranking uses reciprocal rank fusion before applying a cross-encoder.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 1,
+              "quote": "Ranking uses reciprocal rank fusion before applying a cross-encoder.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_ebd22649b990add8",
+          "text": "The VectorKit announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 2,
+              "quote": "The VectorKit announcement includes documentation and a reproducible example.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [],
+      "what_changed": "",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_384438a1e7680180",
+      "title": "Maple AI releases Evidence Bench",
+      "article_ids": [
+        "a_3f948f5572c7421b"
+      ],
+      "url": "https://news-3.example/demo/3",
+      "source": "Demo source 3",
+      "published_at": "2026-12-05T10:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.9242424242424242,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Maple AI has released Evidence Bench, a RAG evaluation dataset with 240 questions. The dataset includes citation labels and a separate held-out test split. The Evidence Bench announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_b21d55ff3bf712d6",
+          "text": "Maple AI has released Evidence Bench, a RAG evaluation dataset with 240 questions.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 0,
+              "quote": "Maple AI has released Evidence Bench, a RAG evaluation dataset with 240 questions.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_126a807869c40048",
+          "text": "The dataset includes citation labels and a separate held-out test split.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 1,
+              "quote": "The dataset includes citation labels and a separate held-out test split.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_91fba3b687206bb7",
+          "text": "The Evidence Bench announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 2,
+              "quote": "The Evidence Bench announcement includes documentation and a reproducible example.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_b21d55ff3bf712d6",
+          "text": "Maple AI has released Evidence Bench, a RAG evaluation dataset with 240 questions.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 0,
+              "quote": "Maple AI has released Evidence Bench, a RAG evaluation dataset with 240 questions.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_126a807869c40048",
+          "text": "The dataset includes citation labels and a separate held-out test split.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 1,
+              "quote": "The dataset includes citation labels and a separate held-out test split.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_91fba3b687206bb7",
+          "text": "The Evidence Bench announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 2,
+              "quote": "The Evidence Bench announcement includes documentation and a reproducible example.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [
+        {
+          "id": "a_13f98c2c5b3038aa",
+          "title": "Evidence Bench development preview",
+          "url": "https://archive.example/demo/3",
+          "published_at": "2026-11-21T12:00:00+00:00",
+          "excerpt": "Maple AI announced a development preview of Evidence Bench."
+        }
+      ],
+      "what_changed": "Current source: “Maple AI has released Evidence Bench, a RAG evaluation dataset with 240 questions.” Earlier source: “Maple AI announced a development preview of Evidence Bench.”",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_5a87683b6fa0710d",
+      "title": "Harbor Research releases Prism Reranker",
+      "article_ids": [
+        "a_3ffb5ac2fceafbc9"
+      ],
+      "url": "https://news-4.example/demo/4",
+      "source": "Demo source 4",
+      "published_at": "2026-12-04T09:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.9104477611940298,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Harbor Research has released Prism Reranker, a reranking model evaluated on 6 retrieval tasks. The report measures retrieval quality and median latency on the same corpus. The Prism Reranker announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_6a5b576b3d6c9938",
+          "text": "Harbor Research has released Prism Reranker, a reranking model evaluated on 6 retrieval tasks.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 0,
+              "quote": "Harbor Research has released Prism Reranker, a reranking model evaluated on 6 retrieval tasks.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_4ee41cf76a9641ff",
+          "text": "The report measures retrieval quality and median latency on the same corpus.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 1,
+              "quote": "The report measures retrieval quality and median latency on the same corpus.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_e94565d25213fbfe",
+          "text": "The Prism Reranker announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 2,
+              "quote": "The Prism Reranker announcement includes documentation and a reproducible example.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_6a5b576b3d6c9938",
+          "text": "Harbor Research has released Prism Reranker, a reranking model evaluated on 6 retrieval tasks.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 0,
+              "quote": "Harbor Research has released Prism Reranker, a reranking model evaluated on 6 retrieval tasks.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_4ee41cf76a9641ff",
+          "text": "The report measures retrieval quality and median latency on the same corpus.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 1,
+              "quote": "The report measures retrieval quality and median latency on the same corpus.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_e94565d25213fbfe",
+          "text": "The Prism Reranker announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 2,
+              "quote": "The Prism Reranker announcement includes documentation and a reproducible example.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [
+        {
+          "id": "a_a0ebc9793c323bdf",
+          "title": "Prism Reranker development preview",
+          "url": "https://archive.example/demo/4",
+          "published_at": "2026-11-20T12:00:00+00:00",
+          "excerpt": "Harbor Research announced a development preview of Prism Reranker."
+        }
+      ],
+      "what_changed": "Current source: “Harbor Research has released Prism Reranker, a reranking model evaluated on 6 retrieval tasks.” Earlier source: “Harbor Research announced a development preview of Prism Reranker.”",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_2d6559144a9be7ee",
+      "title": "Aspen AI releases TraceGraph",
+      "article_ids": [
+        "a_8bc0582454ced451"
+      ],
+      "url": "https://news-6.example/demo/6",
+      "source": "Demo source 6",
+      "published_at": "2026-12-02T07:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.8970588235294117,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Aspen AI has released TraceGraph, a tracing library for multi-agent workflows. The library records tool calls, input tokens and execution duration. The TraceGraph announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_3201e82a61759b2b",
+          "text": "Aspen AI has released TraceGraph, a tracing library for multi-agent workflows.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 0,
+              "quote": "Aspen AI has released TraceGraph, a tracing library for multi-agent workflows.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_25b55c0880ceaada",
+          "text": "The library records tool calls, input tokens and execution duration.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 1,
+              "quote": "The library records tool calls, input tokens and execution duration.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_0646e6b091478630",
+          "text": "The TraceGraph announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 2,
+              "quote": "The TraceGraph announcement includes documentation and a reproducible example.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_3201e82a61759b2b",
+          "text": "Aspen AI has released TraceGraph, a tracing library for multi-agent workflows.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 0,
+              "quote": "Aspen AI has released TraceGraph, a tracing library for multi-agent workflows.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_25b55c0880ceaada",
+          "text": "The library records tool calls, input tokens and execution duration.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 1,
+              "quote": "The library records tool calls, input tokens and execution duration.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_0646e6b091478630",
+          "text": "The TraceGraph announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 2,
+              "quote": "The TraceGraph announcement includes documentation and a reproducible example.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [],
+      "what_changed": "",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_8d1319c2f9ce5be6",
+      "title": "Copper AI releases Tiny Reasoner",
+      "article_ids": [
+        "a_bb7551e8630f2b31"
+      ],
+      "url": "https://news-6.example/demo/12",
+      "source": "Demo source 6",
+      "published_at": "2026-12-02T01:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.8840579710144927,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Copper AI has released Tiny Reasoner, a small model distillation experiment. The authors compare a teacher and student on the same fixed test set. The Tiny Reasoner announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_53b146e17500ba7b",
+          "text": "Copper AI has released Tiny Reasoner, a small model distillation experiment.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 0,
+              "quote": "Copper AI has released Tiny Reasoner, a small model distillation experiment.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_36e0f4df310dc811",
+          "text": "The authors compare a teacher and student on the same fixed test set.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 1,
+              "quote": "The authors compare a teacher and student on the same fixed test set.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d8df6351c515c924",
+          "text": "The Tiny Reasoner announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 2,
+              "quote": "The Tiny Reasoner announcement includes documentation and a reproducible example.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_53b146e17500ba7b",
+          "text": "Copper AI has released Tiny Reasoner, a small model distillation experiment.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 0,
+              "quote": "Copper AI has released Tiny Reasoner, a small model distillation experiment.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_36e0f4df310dc811",
+          "text": "The authors compare a teacher and student on the same fixed test set.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 1,
+              "quote": "The authors compare a teacher and student on the same fixed test set.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d8df6351c515c924",
+          "text": "The Tiny Reasoner announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 2,
+              "quote": "The Tiny Reasoner announcement includes documentation and a reproducible example.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [],
+      "what_changed": "",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_e2bd7ee6e4642259",
+      "title": "Aster Labs releases Prompt Lab",
+      "article_ids": [
+        "a_214cce174faea6fd"
+      ],
+      "url": "https://news-5.example/demo/11",
+      "source": "Demo source 5",
+      "published_at": "2026-12-03T02:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.8714285714285713,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Aster Labs has released Prompt Lab, a versioned prompt evaluation workspace. Each experiment stores its prompt, model identifier and dataset hash. The Prompt Lab announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_f057cd3707b168e2",
+          "text": "Aster Labs has released Prompt Lab, a versioned prompt evaluation workspace.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 0,
+              "quote": "Aster Labs has released Prompt Lab, a versioned prompt evaluation workspace.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_fa6309ff7cd1130f",
+          "text": "Each experiment stores its prompt, model identifier and dataset hash.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 1,
+              "quote": "Each experiment stores its prompt, model identifier and dataset hash.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_ba62fb89d234f675",
+          "text": "The Prompt Lab announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 2,
+              "quote": "The Prompt Lab announcement includes documentation and a reproducible example.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_f057cd3707b168e2",
+          "text": "Aster Labs has released Prompt Lab, a versioned prompt evaluation workspace.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 0,
+              "quote": "Aster Labs has released Prompt Lab, a versioned prompt evaluation workspace.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_fa6309ff7cd1130f",
+          "text": "Each experiment stores its prompt, model identifier and dataset hash.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 1,
+              "quote": "Each experiment stores its prompt, model identifier and dataset hash.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_ba62fb89d234f675",
+          "text": "The Prompt Lab announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 2,
+              "quote": "The Prompt Lab announcement includes documentation and a reproducible example.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [],
+      "what_changed": "",
+      "translation": "",
+      "status": "source_checked"
+    },
+    {
+      "id": "item_f9021c244c4b93bd",
+      "title": "Cobalt Labs releases Cache Engine",
+      "article_ids": [
+        "a_655f6b50d8783f3c"
+      ],
+      "url": "https://news-2.example/demo/8",
+      "source": "Demo source 2",
+      "published_at": "2026-12-06T05:00:00Z",
+      "content_kind": "demo",
+      "rank_score": 0.8591549295774648,
+      "ranking_reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion",
+      "summary": "Cobalt Labs has released Cache Engine, an inference server with prefix caching. The test uses 32 concurrent requests and reports time to first token. The Cache Engine announcement includes documentation and a reproducible example.",
+      "initial_claims": [
+        {
+          "id": "cl_25a0102f1e5c64c2",
+          "text": "Cobalt Labs has released Cache Engine, an inference server with prefix caching.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 0,
+              "quote": "Cobalt Labs has released Cache Engine, an inference server with prefix caching.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_e7851fd58d72f39a",
+          "text": "The test uses 32 concurrent requests and reports time to first token.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 1,
+              "quote": "The test uses 32 concurrent requests and reports time to first token.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_678435bb424db925",
+          "text": "The Cache Engine announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 2,
+              "quote": "The Cache Engine announcement includes documentation and a reproducible example.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "claims": [
+        {
+          "id": "cl_25a0102f1e5c64c2",
+          "text": "Cobalt Labs has released Cache Engine, an inference server with prefix caching.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 0,
+              "quote": "Cobalt Labs has released Cache Engine, an inference server with prefix caching.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_e7851fd58d72f39a",
+          "text": "The test uses 32 concurrent requests and reports time to first token.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 1,
+              "quote": "The test uses 32 concurrent requests and reports time to first token.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_678435bb424db925",
+          "text": "The Cache Engine announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 2,
+              "quote": "The Cache Engine announcement includes documentation and a reproducible example.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ],
+      "background": [],
+      "what_changed": "",
+      "translation": "",
+      "status": "source_checked"
+    }
+  ],
+  "trace": [
+    {
+      "stage": "load",
+      "status": "ok",
+      "message": "28 current articles; 8 historical; future articles excluded",
+      "duration_ms": 18.71749999918393,
+      "timestamp": "2026-12-07T16:28:06.339379Z"
+    },
+    {
+      "stage": "retrieve",
+      "status": "ok",
+      "message": "Hybrid retrieval returned 28 candidate articles",
+      "duration_ms": 69.39829999828362,
+      "timestamp": "2026-12-07T16:28:06.431430Z"
+    },
+    {
+      "stage": "deduplicate",
+      "status": "ok",
+      "message": "24 event groups; 4 duplicate reports grouped",
+      "duration_ms": 5.112400001962669,
+      "timestamp": "2026-12-07T16:28:06.465247Z"
+    },
+    {
+      "stage": "rank",
+      "status": "ok",
+      "message": "Selected 10 stories for Sinh viên LLM & AI Agents",
+      "duration_ms": 0.45449999743141234,
+      "timestamp": "2026-12-07T16:28:06.500355Z"
+    },
+    {
+      "stage": "history",
+      "status": "ok",
+      "message": "Historical source context added to 3 stories",
+      "duration_ms": 6.492099997558398,
+      "timestamp": "2026-12-07T16:28:06.541380Z"
+    },
+    {
+      "stage": "writer",
+      "status": "ok",
+      "message": "10 summaries written; mode=demo; multi_agent=True",
+      "duration_ms": 3.5377000021981075,
+      "timestamp": "2026-12-07T16:28:06.571600Z"
+    },
+    {
+      "stage": "claim_extractor",
+      "status": "ok",
+      "message": "Extracted 30 claims for source comparison",
+      "duration_ms": 0.7327999992412515,
+      "timestamp": "2026-12-07T16:28:06.605369Z"
+    },
+    {
+      "stage": "verifier",
+      "status": "ok",
+      "message": "Source comparison pass 1; revision required=False",
+      "duration_ms": 13.596400000096764,
+      "timestamp": "2026-12-07T16:28:06.644862Z"
+    },
+    {
+      "stage": "finalize",
+      "status": "ok",
+      "message": "Published 30 claims; withheld 0 stories",
+      "duration_ms": 2.8617000025406014,
+      "timestamp": "2026-12-07T16:28:06.674202Z"
+    }
+  ],
+  "usage": [],
+  "decisions": [
+    {
+      "stage": "dedup",
+      "backend": "local",
+      "first": "a_b974127906b1b3ec",
+      "second": "a_78db67d0a65338ae",
+      "same": true,
+      "reason": "Lead sentence, title overlap and numeric consistency; uncalibrated baseline"
+    },
+    {
+      "stage": "dedup",
+      "backend": "local",
+      "first": "a_89b09a0436b1757c",
+      "second": "a_21c696996a1b9942",
+      "same": true,
+      "reason": "Lead sentence, title overlap and numeric consistency; uncalibrated baseline"
+    },
+    {
+      "stage": "dedup",
+      "backend": "local",
+      "first": "a_cdc4a980ca3aec62",
+      "second": "a_3ecfc794ed0cdf09",
+      "same": true,
+      "reason": "Lead sentence, title overlap and numeric consistency; uncalibrated baseline"
+    },
+    {
+      "stage": "dedup",
+      "backend": "local",
+      "first": "a_ff800d0e440da561",
+      "second": "a_fde564e77cca4b38",
+      "same": true,
+      "reason": "Lead sentence, title overlap and numeric consistency; uncalibrated baseline"
+    },
+    {
+      "stage": "ranking",
+      "backend": "local",
+      "decisions": [
+        {
+          "article_id": "a_0bca149ce8125e11",
+          "score": 1.0,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_8cffd625a5f94599",
+          "score": 0.9838709677419354,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_78db67d0a65338ae",
+          "score": 0.9606894841269841,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_11eedde0bf6dc5e8",
+          "score": 0.9533577533577533,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_3f948f5572c7421b",
+          "score": 0.9242424242424242,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_3ffb5ac2fceafbc9",
+          "score": 0.9104477611940298,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_8bc0582454ced451",
+          "score": 0.8970588235294117,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_bb7551e8630f2b31",
+          "score": 0.8840579710144927,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_214cce174faea6fd",
+          "score": 0.8714285714285713,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_655f6b50d8783f3c",
+          "score": 0.8591549295774648,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_121ca3196e4a61b9",
+          "score": 0.8414193302891932,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_21c696996a1b9942",
+          "score": 0.8414193302891932,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_087dc91a85575af3",
+          "score": 0.8027705627705627,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_3ecfc794ed0cdf09",
+          "score": 0.7976923076923076,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_ad5e572a678035ea",
+          "score": 0.7923414304993252,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_7c9946055fe7a4f7",
+          "score": 0.7821798454709847,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_d450ad6b4624945b",
+          "score": 0.7626191592436317,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_20d224dbd1295474",
+          "score": 0.7625,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_fafcc98760ccee21",
+          "score": 0.7439024390243902,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_c9e15f2d2cd2edaf",
+          "score": 0.726293408929837,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_fde564e77cca4b38",
+          "score": 0.7180445921617504,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_99e2cdf9084c1b8e",
+          "score": 0.7096861471861471,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_394135759170e7c7",
+          "score": 0.7093982420554428,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        },
+        {
+          "article_id": "a_ade5818c22a722d7",
+          "score": 0.7093023255813953,
+          "reason": "BM25 + corpus-fitted LSA dense retrieval; RRF rank fusion"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_7a37d6f55bdf74b7",
+          "text": "Linden Labs has released Birch Model, an open language model with 3 billion parameters.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 0,
+              "quote": "Linden Labs has released Birch Model, an open language model with 3 billion parameters.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_65f4eabd1ad472f8",
+          "text": "The release includes model weights, an evaluation script and a model card.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 1,
+              "quote": "The release includes model weights, an evaluation script and a model card.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_30c5fdc5b1eda7d8",
+          "text": "The Birch Model announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_0bca149ce8125e11",
+              "sentence_id": 2,
+              "quote": "The Birch Model announcement includes documentation and a reproducible example.",
+              "url": "https://news-5.example/demo/5"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_6328a1b4e7756bf1",
+          "text": "Sequoia Research has released Agent Memory, a memory store for long-running agents.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 0,
+              "quote": "Sequoia Research has released Agent Memory, a memory store for long-running agents.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d21e8eac2eb01739",
+          "text": "User-scoped records include provenance and can be deleted individually.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 1,
+              "quote": "User-scoped records include provenance and can be deleted individually.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_30ba7c422212f922",
+          "text": "The Agent Memory announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8cffd625a5f94599",
+              "sentence_id": 2,
+              "quote": "The Agent Memory announcement includes documentation and a reproducible example.",
+              "url": "https://news-4.example/demo/10"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_0bc5e6b833d84569",
+          "text": "Juniper Research has released Cedar Agent, an agent toolkit with 12 built-in tools.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 0,
+              "quote": "Juniper Research has released Cedar Agent, an agent toolkit with 12 built-in tools.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d08827dbd4c5a775",
+          "text": "Tool execution runs in an isolated process and requires an explicit allowlist.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 1,
+              "quote": "Tool execution runs in an isolated process and requires an explicit allowlist.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_1f118d0eb9656564",
+          "text": "The Cedar Agent announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_78db67d0a65338ae",
+              "sentence_id": 2,
+              "quote": "The Cedar Agent announcement includes documentation and a reproducible example.",
+              "url": "https://news-2.example/demo/2"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_dc68c2d51e5c08c3",
+          "text": "Orchid AI has released VectorKit, a hybrid retrieval toolkit combining BM25 and dense embeddings.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 0,
+              "quote": "Orchid AI has released VectorKit, a hybrid retrieval toolkit combining BM25 and dense embeddings.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_12d53dd2bca002bd",
+          "text": "Ranking uses reciprocal rank fusion before applying a cross-encoder.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 1,
+              "quote": "Ranking uses reciprocal rank fusion before applying a cross-encoder.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_ebd22649b990add8",
+          "text": "The VectorKit announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_11eedde0bf6dc5e8",
+              "sentence_id": 2,
+              "quote": "The VectorKit announcement includes documentation and a reproducible example.",
+              "url": "https://news-3.example/demo/9"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_b21d55ff3bf712d6",
+          "text": "Maple AI has released Evidence Bench, a RAG evaluation dataset with 240 questions.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 0,
+              "quote": "Maple AI has released Evidence Bench, a RAG evaluation dataset with 240 questions.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_126a807869c40048",
+          "text": "The dataset includes citation labels and a separate held-out test split.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 1,
+              "quote": "The dataset includes citation labels and a separate held-out test split.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_91fba3b687206bb7",
+          "text": "The Evidence Bench announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3f948f5572c7421b",
+              "sentence_id": 2,
+              "quote": "The Evidence Bench announcement includes documentation and a reproducible example.",
+              "url": "https://news-3.example/demo/3"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_6a5b576b3d6c9938",
+          "text": "Harbor Research has released Prism Reranker, a reranking model evaluated on 6 retrieval tasks.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 0,
+              "quote": "Harbor Research has released Prism Reranker, a reranking model evaluated on 6 retrieval tasks.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_4ee41cf76a9641ff",
+          "text": "The report measures retrieval quality and median latency on the same corpus.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 1,
+              "quote": "The report measures retrieval quality and median latency on the same corpus.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_e94565d25213fbfe",
+          "text": "The Prism Reranker announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_3ffb5ac2fceafbc9",
+              "sentence_id": 2,
+              "quote": "The Prism Reranker announcement includes documentation and a reproducible example.",
+              "url": "https://news-4.example/demo/4"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_3201e82a61759b2b",
+          "text": "Aspen AI has released TraceGraph, a tracing library for multi-agent workflows.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 0,
+              "quote": "Aspen AI has released TraceGraph, a tracing library for multi-agent workflows.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_25b55c0880ceaada",
+          "text": "The library records tool calls, input tokens and execution duration.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 1,
+              "quote": "The library records tool calls, input tokens and execution duration.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_0646e6b091478630",
+          "text": "The TraceGraph announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_8bc0582454ced451",
+              "sentence_id": 2,
+              "quote": "The TraceGraph announcement includes documentation and a reproducible example.",
+              "url": "https://news-6.example/demo/6"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_53b146e17500ba7b",
+          "text": "Copper AI has released Tiny Reasoner, a small model distillation experiment.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 0,
+              "quote": "Copper AI has released Tiny Reasoner, a small model distillation experiment.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_36e0f4df310dc811",
+          "text": "The authors compare a teacher and student on the same fixed test set.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 1,
+              "quote": "The authors compare a teacher and student on the same fixed test set.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_d8df6351c515c924",
+          "text": "The Tiny Reasoner announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_bb7551e8630f2b31",
+              "sentence_id": 2,
+              "quote": "The Tiny Reasoner announcement includes documentation and a reproducible example.",
+              "url": "https://news-6.example/demo/12"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_f057cd3707b168e2",
+          "text": "Aster Labs has released Prompt Lab, a versioned prompt evaluation workspace.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 0,
+              "quote": "Aster Labs has released Prompt Lab, a versioned prompt evaluation workspace.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_fa6309ff7cd1130f",
+          "text": "Each experiment stores its prompt, model identifier and dataset hash.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 1,
+              "quote": "Each experiment stores its prompt, model identifier and dataset hash.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_ba62fb89d234f675",
+          "text": "The Prompt Lab announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_214cce174faea6fd",
+              "sentence_id": 2,
+              "quote": "The Prompt Lab announcement includes documentation and a reproducible example.",
+              "url": "https://news-5.example/demo/11"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    },
+    {
+      "stage": "verification",
+      "backend": "local",
+      "decisions": [
+        {
+          "id": "cl_25a0102f1e5c64c2",
+          "text": "Cobalt Labs has released Cache Engine, an inference server with prefix caching.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 0,
+              "quote": "Cobalt Labs has released Cache Engine, an inference server with prefix caching.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_e7851fd58d72f39a",
+          "text": "The test uses 32 concurrent requests and reports time to first token.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 1,
+              "quote": "The test uses 32 concurrent requests and reports time to first token.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        },
+        {
+          "id": "cl_678435bb424db925",
+          "text": "The Cache Engine announcement includes documentation and a reproducible example.",
+          "verdict": "supported",
+          "confidence": 1.0,
+          "reason": "Exact source sentence match (extractive baseline; not independent fact checking)",
+          "evidence": [
+            {
+              "article_id": "a_655f6b50d8783f3c",
+              "sentence_id": 2,
+              "quote": "The Cache Engine announcement includes documentation and a reproducible example.",
+              "url": "https://news-2.example/demo/8"
+            }
+          ],
+          "verifier": "local-exact-sentence"
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "input_articles": 28,
+    "archive_articles": 8,
+    "as_of": "2026-12-07T12:15:00+00:00",
+    "candidates": 28,
+    "retrieval_backend": "BM25 + lsa + RRF",
+    "duplicate_count": 4,
+    "item_count": 10,
+    "initial_claim_count": 30,
+    "published_claim_count": 30,
+    "supported_claim_count": 30,
+    "rejected_claim_count": 0,
+    "correction_rounds": 0,
+    "unsupported_rate_before": 0.0,
+    "unsupported_rate_after": 0.0,
+    "duration_ms": 421.80050000024494,
+    "api_calls": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "token_usage_complete": true,
+    "cost_usd": 0,
+    "cost_known": true,
+    "quality_basis": "automated source-consistency assessment; not human ground truth"
+  },
+  "warnings": [
+    "SYNTHETIC DATA: fictional classroom fixtures; never report these scores as real-world quality.",
+    "Local verification checks exact source consistency and abstains on paraphrases; it is not an independent truth detector."
+  ],
+  "error": null
+}
