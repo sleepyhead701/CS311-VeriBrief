@@ -69,3 +69,12 @@ Quy ước: `[ ]` chưa làm; `[/]` đang làm; `[x]` đã làm và đã kiểm 
 - [x] Khởi tạo nhánh `main`, commit mã nguồn/tài liệu/test/artifact demo và push thành công; thiết lập theo dõi `origin/main`.
 - Repository: https://github.com/sleepyhead701/CS311-VeriBrief
 - CI đã được cấu hình để tự chạy trên push; kết quả được xem tại tab Actions, không thay cho các mục nghiên cứu còn chờ ở trên.
+
+## Cập nhật Public và lịch sử commit — 2026-12-08
+
+- [x] Chuyển `sleepyhead701/CS311-VeriBrief` sang Public theo yêu cầu; GitHub xác nhận `isPrivate=false`, `visibility=PUBLIC`.
+- [x] Tách lại lịch sử hai commit ban đầu thành12 commit theo từng phần: cấu hình/schema; SQLite/demo; ingestion; retrieval; decision backends; LangGraph; evaluation; service/export/schedule; Gradio; CLI/Docker/CI; test suites có sẵn; tài liệu/artifact.
+- [x] Push từng commit riêng, theo đúng thứ tự12 lần; đối chiếu remote tip sau mỗi lần. Commit đầu thay lịch sử bằng force-with-lease gắn với SHA cũ đã xác nhận; các commit sau đều fast-forward.
+- [x] Giữ bản lịch sử trước khi tách trong nhánh backup chỉ ở máy local. Đồng bộ `main` local với lịch sử mới trên GitHub.
+- [x] Không chạy lại test. Các commit mới dùng `[skip ci]` để bỏ qua workflow push theo yêu cầu; commit chứa test chỉ bổ sung lại các file test đã có.
+- Sau12 commit thành phần có một commit riêng cập nhật nhật ký bàn giao này.
