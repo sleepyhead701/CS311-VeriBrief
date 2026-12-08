@@ -78,3 +78,13 @@ Quy ước: `[ ]` chưa làm; `[/]` đang làm; `[x]` đã làm và đã kiểm 
 - [x] Giữ bản lịch sử trước khi tách trong nhánh backup chỉ ở máy local. Đồng bộ `main` local với lịch sử mới trên GitHub.
 - [x] Không chạy lại test. Các commit mới dùng `[skip ci]` để bỏ qua workflow push theo yêu cầu; commit chứa test chỉ bổ sung lại các file test đã có.
 - Sau12 commit thành phần có một commit riêng cập nhật nhật ký bàn giao này.
+
+## Cải thiện luồng đọc bản tin — 2026-12-08
+
+- [/] Tóm tắt gọn, lý do phù hợp hồ sơ, nguồn và phần đối chiếu mở khi cần.
+- [/] Đưa chỉ số kỹ thuật vào Thực nghiệm; phân biệt dữ liệu mẫu/tin thật với local/API.
+- [/] Điều khiển mobile gọn hơn, cảnh báo/lỗi và hướng dẫn bằng tiếng Việt.
+- [ ] Kiểm tra tập trung các tương tác vừa đổi; không chạy lại toàn bộ bộ test hoặc benchmark.
+- [ ] Đánh giá giao diện lại rồi commit/push riêng từng phần lên repo Public hiện có.
+- [x] Bổ sung lớp trình bày tiếng Việt, nhãn nguồn/cách xử lý độc lập và chặn lựa chọn local đi cùng bộ quyết định LLM/Jev hoặc bản dịch cần API.
+- [x] Sáu kiểm tra tập trung cho logic mới đạt: chặn gọi API trái lựa chọn local, không hiện draft/claim chưa đạt và không lặp nội dung lỗi API có thể chứa dữ liệu nhạy cảm. Không chạy lại suite45 ca hoặc benchmark cũ.
