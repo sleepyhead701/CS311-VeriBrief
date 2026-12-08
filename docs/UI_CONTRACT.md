@@ -45,3 +45,11 @@ Trace: stage, status, message, duration_ms, timestamp. Usage: stage, provider, m
 Metrics dự kiến: input_articles, candidates, duplicate_count, item_count, initial_claim_count, published_claim_count, rejected_claim_count, supported_claim_count, unsupported_rate_before, unsupported_rate_after, duration_ms, cost_usd (nullable), cost_known, input_tokens, output_tokens, api_calls. Tỷ lệ unsupported là bộ verifier nhận định, không phải human ground truth.
 
 UI module chỉ định nghĩa `build_app(workbench=None) -> gr.Blocks` và `launch(data_dir=None, host="127.0.0.1", port=7860)`; không khởi tạo server khi import. Dùng Gradio 6: theme và css ở launch nếu phiên bản yêu cầu. Không gọi mạng, tải model, thu tin hay dùng key khi khởi động. Có thể seed demo và tạo run offline ban đầu để preview có nội dung; gọi service trong build_app nếu kho chưa có demo. UI phải cho xem mọi nguồn/câu bằng chứng, không chỉ badge xanh.
+
+## Luồng đọc và lựa chọn xử lý
+
+- `reader.py` cung cấp nhãn tiếng Việt, hướng dẫn lựa chọn và thông báo lỗi đã rút gọn. Thông tin gốc của run vẫn được lưu để xem ở Thực nghiệm/JSON.
+- Nguồn bài (`dataset`) độc lập với cách xử lý (`mode`). UI khởi tạo cách xử lý `demo` (Local) dù đã có key; hồ sơ và nguồn bài ban đầu khớp với bản tin đang hiển thị.
+- Trước khi gọi `Workbench.generate`, UI dùng `validate_reader_selection`: Local không đi cùng bộ quyết định `llm`/`jev` hoặc dịch qua API. Đây là ràng buộc cho lựa chọn trong UI; hợp đồng service/CLI và các phép so backend có chủ đích không đổi. Sentence Transformers/BGE vẫn có thể tải trọng số khi được chủ động chọn.
+- Tóm tắt khi bật kiểm chứng chỉ lấy nhận định `supported` có bằng chứng trong run hoàn thành; không dùng bản nháp để lấp chỗ trống. Bỏ kiểm chứng phải có nhãn rõ. Đối chiếu từng câu và bối cảnh cũ nằm trong phần mở rộng đóng mặc định.
+- Bản tin tập trung vào nội dung, lý do phù hợp và nguồn; Thực nghiệm giữ điểm xếp hạng, backend, token, chi phí và trace.

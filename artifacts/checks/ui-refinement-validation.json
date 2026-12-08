@@ -1,0 +1,58 @@
+{
+  "checked_on": "2026-12-08",
+  "scope": "Approved five reader-flow refinements only; existing suite and benchmarks were not rerun.",
+  "focused_new_logic_tests": {"passed": 6, "file": "tests/test_reader.py"},
+  "changed_python_ruff_and_syntax": "passed",
+  "callback_checks": {
+    "local_plus_llm_rejected_before_workbench_generate": "passed",
+    "local_plus_translation_rejected_before_workbench_generate": "passed",
+    "failed_draft_not_rendered": "passed",
+    "closed_outer_evidence_and_sentence_pointer": "passed",
+    "stored_live_run_still_defaults_next_processing_to_local": "passed",
+    "initial_corpus_matches_stored_run": "passed",
+    "profile_matches_stored_run": "passed; build_app config checked against saved llm-student/live run"
+  },
+  "browser_checks": {
+    "engine": "Orca embedded browser",
+    "local_generation_with_placeholder_key_in_session": {
+      "run_id": "run_708ad86eb5034462",
+      "status": "completed",
+      "backend": "local",
+      "api_calls": 0,
+      "items": 10,
+      "usage": [],
+      "queue_post": 200,
+      "queue_sse": 200
+    },
+    "password_cleared_after_save": "passed",
+    "missing_api_key_actionable_vietnamese_message": "passed",
+    "empty_live_corpus_points_to_source_collection_and_date_options": "passed",
+    "native_keyboard_opens_outer_and_claim_evidence": "passed",
+    "auto_hint_warns_sample_data_can_go_to_api": "passed",
+    "research_retains_metrics_trace_and_full_record": "passed",
+    "mobile_375": {
+      "viewport_width": 375,
+      "document_scroll_width": 375,
+      "controls_height_px": 488.2,
+      "create_button_top_px": 585.55,
+      "reader_top_px": 707.75,
+      "evidence_closed_by_default": true
+    },
+    "final_local_app_7860": {
+      "reloaded_with_updated_code": true,
+      "viewport_width": 390,
+      "document_scroll_width": 390,
+      "processing": "Local — không gọi API",
+      "existing_cards": 10,
+      "evidence_closed_by_default": true,
+      "console_errors": 0
+    },
+    "screenshots": [
+      "ui-refinement-desktop.png",
+      "ui-refinement-mobile.png",
+      "ui-refinement-mobile-controls.png"
+    ],
+    "design_evaluation": "PASS; ui-refinement-design-evaluation.md"
+  },
+  "not_run": ["existing 45-test suite", "old benchmarks", "real LLM/Jev API calls", "pretrained model downloads", "GitHub CI"]
+}

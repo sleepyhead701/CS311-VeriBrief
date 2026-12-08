@@ -81,10 +81,17 @@ Quy ước: `[ ]` chưa làm; `[/]` đang làm; `[x]` đã làm và đã kiểm 
 
 ## Cải thiện luồng đọc bản tin — 2026-12-08
 
-- [/] Tóm tắt gọn, lý do phù hợp hồ sơ, nguồn và phần đối chiếu mở khi cần.
-- [/] Đưa chỉ số kỹ thuật vào Thực nghiệm; phân biệt dữ liệu mẫu/tin thật với local/API.
-- [/] Điều khiển mobile gọn hơn, cảnh báo/lỗi và hướng dẫn bằng tiếng Việt.
-- [ ] Kiểm tra tập trung các tương tác vừa đổi; không chạy lại toàn bộ bộ test hoặc benchmark.
-- [ ] Đánh giá giao diện lại rồi commit/push riêng từng phần lên repo Public hiện có.
+- [x] Tóm tắt gọn, lý do phù hợp hồ sơ, nguồn và phần đối chiếu mở khi cần.
+- [x] Đưa chỉ số kỹ thuật vào Thực nghiệm; phân biệt dữ liệu mẫu/tin thật với local/API.
+- [x] Điều khiển mobile gọn hơn, cảnh báo/lỗi và hướng dẫn bằng tiếng Việt.
+- [x] Kiểm tra tập trung các tương tác vừa đổi; không chạy lại toàn bộ bộ test hoặc benchmark.
+- [x] Đánh giá giao diện lại rồi commit/push riêng các phần mã lên repo Public hiện có. Hướng dẫn, ảnh và nhật ký này nằm trong commit tài liệu riêng.
 - [x] Bổ sung lớp trình bày tiếng Việt, nhãn nguồn/cách xử lý độc lập và chặn lựa chọn local đi cùng bộ quyết định LLM/Jev hoặc bản dịch cần API.
 - [x] Sáu kiểm tra tập trung cho logic mới đạt: chặn gọi API trái lựa chọn local, không hiện draft/claim chưa đạt và không lặp nội dung lỗi API có thể chứa dữ liệu nhạy cảm. Không chạy lại suite45 ca hoặc benchmark cũ.
+- [x] Push riêng commit `4de8dad` (lớp trình bày và lựa chọn xử lý); remote tip đã đối chiếu. Phần UI và tài liệu tiếp tục ở các commit sau, giữ `[skip ci]`.
+- [x] Callback mới: Local+LLM hoặc Local+bản dịch bị chặn trước `Workbench.generate`; bản nháp thất bại không xuất hiện; bản tin chỉ dùng nhận định cuối cùng; câu nguồn còn trong drawer. Cấu hình UI khi mở có hồ sơ/nguồn khớp bản tin đang tải, nhưng cách xử lý cho lần tiếp theo vẫn là Local.
+- [x] Browser thật bằng Orca: lưu key placeholder trong phiên, ô password được xoá, bấm Enter tạo `run_708ad86eb5034462` qua POST/SSE200. Kết quả10 mục, backend local, `api_calls=0`, usage rỗng. Không probe hoặc gọi API với placeholder.
+- [x] Browser thiếu key hiện hướng dẫn Cấu hình API/Local; kho tin thật trống hướng dẫn thu bài hoặc tăng khoảng ngày. Mở được drawer ngoài và từng câu bằng Enter; Research còn metrics, trace và bản ghi đầy đủ.
+- [x] Đánh giá thiết kế PASS sau khi sửa nhãn chế độ bị cắt bằng điều khiển fullwidth. Desktop1440 và mobile375/390; mobile375 không tràn ngang, control cao488px, nút tạo ở586px và phần bản tin bắt đầu708px. Ảnh và báo cáo riêng tại `artifacts/checks/ui-refinement-*`; báo cáo45 tests cũ được giữ nguyên.
+- [x] Push riêng commit UI `3d73f69`, sau commit helper `4de8dad`. Cả hai đều có `[skip ci]`; không viết lại lịch sử Git.
+- [x] Nạp mã mới cho server local `http://127.0.0.1:7860`; dữ liệu cũ còn nguyên. Browser390px hiển thị10 mục đã lưu, mặc định Local, đối chiếu đóng, không tràn ngang và không có lỗi console.

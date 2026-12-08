@@ -36,12 +36,14 @@ Linux/macOS dùng hai lệnh `uv` tương tự. Lần đầu cài thư viện c�
 
 ## Một lượt sử dụng
 
-1. **Bản tin**: chọn “Sinh viên LLM & AI Agents” hoặc “Lập trình viên Backend”; bấm **Tạo bản tin**. Có thể tạo/sửa hồ sơ, chọn số mục và khoảng ngày.
-2. Mở **xem đối chiếu** ở mỗi nhận định: xem nguyên văn câu bằng chứng, URL, ID câu và phương pháp kiểm tra. Tin không đủ bằng chứng bị giữ lại, không được xuất như đã kiểm chứng.
-3. Xem bối cảnh từ các bài cũ. Phần “điều gì mới” của local là hai trích đoạn hiện tại/cũ, không tự suy diễn quan hệ nhân quả.
+1. **Bản tin**: chọn hồ sơ, **Nguồn bài** và **Cách xử lý** rồi bấm **Tạo bản tin**. Mặc định **Local — không gọi API**, kể cả khi đã lưu key. Số mục, khoảng ngày, hồ sơ và lựa chọn nâng cao nằm trong phần mở rộng để màn hình điện thoại gọn hơn.
+2. Mỗi bài hiển thị tóm tắt ngắn, lý do phù hợp sở thích và nguồn. Mở **Đối chiếu** khi cần xem từng nhận định, câu bằng chứng, URL và số câu. Tin không đủ bằng chứng bị giữ lại; bản nháp chưa đạt không được dùng làm tóm tắt.
+3. Trong phần đối chiếu, có thể xem bối cảnh từ các bài cũ. So sánh local là trích đoạn hiện tại/cũ, không tự suy diễn quan hệ nhân quả. Điểm xếp hạng, phương pháp và số liệu chạy được giữ ở **Thực nghiệm**.
 4. Xuất **HTML / Markdown / JSON**, hoặc lưu phản hồi 1–5 sao. HTML mở độc lập và in được.
-5. **Kho bài & nguồn**: chọn nguồn và thu bài thật. Sau đó chọn kho “Tin thật” ở tab Bản tin. Không có key vẫn tóm tắt trích xuất được tin đã thu.
+5. **Kho bài & nguồn**: chọn nguồn và thu bài thật. Sau đó chọn **Tin thật đã thu** ở tab Bản tin. Nguồn bài và cách xử lý là hai lựa chọn độc lập: tin thật đã thu vẫn chạy Local được; dữ liệu mẫu cũng có thể gửi tới API nếu bạn chủ động chọn API/Tự động và có key.
 6. **Thực nghiệm**: xem lịch sử, trace từng bước, usage và kết quả kiểm tra demo. **Gán nhãn** dành cho hai người chấm độc lập.
+
+Ảnh giao diện: [desktop](artifacts/checks/ui-refinement-desktop.png), [đọc tin trên điện thoại](artifacts/checks/ui-refinement-mobile.png), [điều khiển trên điện thoại](artifacts/checks/ui-refinement-mobile-controls.png).
 
 ## Khi có API key
 
@@ -51,7 +53,7 @@ Linux/macOS dùng hai lệnh `uv` tương tự. Lần đầu cài thư viện c�
 - Có thể dùng dịch vụ tương thích OpenAI, ví dụ Gemini qua endpoint tương thích hoặc local Ollama `/v1`; tự điền đúng endpoint/model của nhà cung cấp. Với server local cần key giả như `local` nếu server không yêu cầu xác thực. JSON mode phải được model hỗ trợ.
 - Key Jev tách biệt. Endpoint TypeSafe mặc định `https://api.typesafe.ai/v1`, model `jev-latest`; lưu **model thực tế** trả về trong usage. Có thể thay alias bằng model phiên bản cố định.
 - Nhập giá input/output USD/triệu token nếu muốn tính chi phí. **Chưa có giá/usage thì chi phí là chưa biết**, không tự lấy số trong PDF làm giá hiện tại. Model lớn có giá riêng chưa cấu hình được trong UI nên lần gọi model lớn để chi phí chưa biết.
-- “Tự động” dùng local khi không có LLM key và dùng LLM khi có key. Chọn “Live” mà thiếu key sẽ báo lỗi. API lỗi không được âm thầm thay bằng demo.
+- UI mặc định **Local — không gọi API**. Khi muốn dùng key, chọn **Dùng API — cần key**; thiếu key sẽ có hướng dẫn tới tab Cấu hình API. **Tự động — có thể gọi API** viết local khi không có LLM key và dùng LLM khi có key; bộ quyết định LLM/Jev được chọn riêng trong Thực nghiệm vẫn cần key tương ứng. Lựa chọn bộ quyết định LLM/Jev hoặc dịch bằng API cần đổi cách xử lý trước. API lỗi không được âm thầm thay bằng demo.
 - Có thể copy `.env.example` thành `.env` để lưu cấu hình local lâu dài. `.env` đã được ignore. Không commit hoặc đưa file này vào bản nộp.
 
 ## Backend và giới hạn
