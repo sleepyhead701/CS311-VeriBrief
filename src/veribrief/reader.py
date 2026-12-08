@@ -39,7 +39,10 @@ def mode_hint(dataset: str, mode: str) -> str:
     processing = {
         "demo": "Xử lý trên máy, không gọi API. Key đã lưu không tự bật API ở lựa chọn này.",
         "live": "Gửi nội dung bài tới nhà cung cấp API bạn cấu hình; cần key và có thể phát sinh chi phí.",
-        "auto": "Tự động dùng API khi có LLM key, kể cả với dữ liệu mẫu; nếu không có key thì xử lý local.",
+        "auto": (
+            "Phần viết tự động dùng API khi có LLM key, kể cả với dữ liệu mẫu; nếu không có LLM key thì viết local. "
+            "Bộ quyết định LLM/Jev chọn riêng trong Thực nghiệm vẫn cần key tương ứng và có thể gọi API."
+        ),
     }.get(mode, "Chọn cách xử lý để tiếp tục.")
     return source + " " + processing
 

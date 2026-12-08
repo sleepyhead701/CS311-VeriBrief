@@ -69,6 +69,9 @@ body, .gradio-container {
 #digest-status p { font-size: 16px !important; line-height: 1.65; }
 #reading-column { background: var(--vb-paper); border: 1px solid var(--vb-line); border-radius: 2px; padding: 28px 38px 22px; gap: 22px !important; min-height: 600px; }
 .issue-header { padding: 0 0 23px; }
+.issue-header .issue-overview { margin: 8px 0 0; font-size: 16px; color: var(--vb-muted); }
+.issue-topline .processing-badge { padding: 4px 7px; color: #244d86; background: #edf3fd; font-size: 14px; line-height: 1.5; border-radius: 2px; }
+.issue-topline .issue-date { margin-left: auto; }
 .issue-topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .data-badge { font: 700 10px/1.3 "Segoe UI", sans-serif; letter-spacing: 1.25px; padding: 6px 8px; border: 1px solid; border-radius: 2px; }
 .data-badge.demo { color: #785111; border-color: #e3d0ac; background: #fff8eb; }
@@ -84,9 +87,12 @@ body, .gradio-container {
 .metrics-strip strong { display: block; color: var(--vb-ink); font-size: 22px; font-weight: 650; line-height: 1.4; margin-top: 3px; }
 .metrics-strip small { font-size: 12px; font-weight: 400; }
 .metric-label { font-size: 14px; line-height: 1.5; color: var(--vb-muted); display: block; }
-.evidence-note { color: var(--vb-muted); font-size: 12px; padding: 13px 0 0; line-height: 1.7; }
+.evidence-note { color: var(--vb-muted); font-size: 16px; padding: 0; margin: 0 0 15px; line-height: 1.7; }
+.reader-alert { color: #785111; background: #fff8eb; border: 1px solid #e3d0ac; padding: 12px 14px; margin: 13px 0; font-size: 16px; line-height: 1.7; }
+.reader-alert.error-message { color: #923a35; background: #fbeeed; border-color: #e7c6c3; }
 .run-notices { margin: 17px 0 0; padding: 9px 14px; background: #f6f8fc; border-left: 2px solid #a6b9e0; color: #42546a; }
 .run-notices p { margin: 6px 0; font-size: 16px; line-height: 1.6; color: #42546a !important; }
+.run-notices > summary { font-size: 16px; font-weight: 600; }
 .error-message { color: #993b37; }
 .digest-story { padding: 28px 0 27px; border-bottom: 1px solid var(--vb-line); }
 .story-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 11px; line-height: 1.5; color: var(--vb-muted); }
@@ -95,6 +101,16 @@ body, .gradio-container {
 .digest-story h2 { font: 27px/1.23 Georgia, serif; letter-spacing: -.45px; margin: 12px 0 11px; }
 .digest-story h2 a { color: var(--vb-ink); text-decoration: none; }
 .digest-story h2 a:hover { color: var(--vb-blue); }
+.story-summary { font-size: 16px; color: #25364b; line-height: 1.8; margin: 13px 0; }
+.interest-reason { color: var(--vb-muted); font-size: 16px; line-height: 1.65; margin: 10px 0 15px; }
+.withheld-notice { padding: 11px 13px; margin: 13px 0; border-left: 2px solid #c08b37; background: #fff8eb; font-size: 16px; color: #785111; line-height: 1.7; }
+.story-evidence { border-top: 1px solid var(--vb-line); border-bottom: 1px solid var(--vb-line); margin: 15px 0 0; color: #335c91; }
+.story-evidence > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; list-style: none; padding: 12px 0; font-size: 16px; line-height: 1.6; }
+.story-evidence > summary::-webkit-details-marker { display: none; }
+.story-evidence > summary::after { content: "+"; font-size: 20px; line-height: 1; padding: 0 5px; flex-shrink: 0; }
+.story-evidence[open] > summary::after { content: "−"; }
+.story-evidence-body { padding: 12px 0 2px; }
+.story-evidence-body > p { font-size: 16px; line-height: 1.7; color: var(--vb-muted); }
 .ranking-reason { color: var(--vb-muted); font-size: 12px; line-height: 1.7; margin: 0 0 17px; }
 .claims-list { margin: 0; padding: 0; list-style: none; }
 .claim-row { padding: 0 0 15px; margin: 0 0 13px; border-bottom: 1px solid #edf0f5; }
@@ -115,23 +131,24 @@ details > summary { cursor: pointer; }
 .verdict-unclear { color: #52647b; background: #eef1f6; }
 .evidence-count { font-size: 13px; color: #536b89; }
 .evidence-body { background: #f6f8fc; border: 1px solid #e0e7f0; border-radius: 2px; margin-top: 9px; padding: 13px 14px 7px; }
-.verification-reason { margin: 0 0 11px; font-size: 12px; color: #425774; line-height: 1.65; }
+.verification-reason { margin: 0 0 11px; font-size: 16px; color: #425774; line-height: 1.65; }
 .source-quote { border-top: 1px solid #dfe7f0; padding-top: 10px; margin-top: 10px; }
 .source-quote blockquote { border-left: 2px solid #789bda; margin: 0 0 7px; padding: 0 0 0 11px; font-size: 16px; line-height: 1.75; color: #253951; }
-.quote-origin { font: 10px/1.7 "Cascadia Code", Consolas, monospace; color: #536b89; overflow-wrap: anywhere; }
+.quote-origin { font-size: 13px; line-height: 1.7; color: #536b89; overflow-wrap: anywhere; }
 .verification-meta { font-size: 10px; line-height: 1.6; color: #60728b; margin: 11px 0 4px; }
 .what-changed { border-left: 2px solid #4e78c8; padding: 1px 0 1px 13px; margin: 18px 0 16px; }
 .what-changed .eyebrow { font-size: 9px; letter-spacing: 1.4px; }
 .what-changed p { margin: 6px 0 0; font-size: 13px; line-height: 1.7; color: #3f536e; }
-.background-drawer, .removed-drawer, .translation-drawer { color: #466183; margin: 13px 0; font-size: 12px; }
+.background-drawer, .removed-drawer, .translation-drawer { color: #466183; margin: 13px 0; font-size: 16px; }
 .background-drawer summary, .removed-drawer summary, .translation-drawer summary { padding: 5px 0; }
 .background-body { padding: 5px 0 3px 15px; }
 .background-item { padding: 8px 0; }
-.background-item a { font-size: 13px; }
+.background-item a { font-size: 16px; }
 .background-item span { display: block; font-size: 10px; color: #64778f; margin-top: 4px; }
-.background-item p, .translation-drawer p { font-size: 13px; line-height: 1.75; color: #42546b; }
+.background-body > p, .background-item p, .translation-drawer p { font-size: 16px; line-height: 1.75; color: #42546b; }
 .removed-drawer .claims-list { background: #fcf8f6; padding: 13px; margin-top: 8px; }
-.story-footer { display: flex; gap: 15px; justify-content: space-between; align-items: center; margin-top: 19px; font-size: 11px; color: #62758e; }
+.story-footer { display: flex; gap: 15px; justify-content: space-between; align-items: center; margin-top: 16px; font-size: 14px; color: #62758e; }
+.story-footer a { font-size: 16px; }
 .story-footer a { font-weight: 600; text-decoration: none; }
 .issue-end { text-align: center; padding-top: 25px; color: var(--vb-muted); }
 .issue-end span { font: 26px/1 Georgia, serif; color: var(--vb-blue); }
@@ -167,6 +184,19 @@ details > summary { cursor: pointer; }
 .annotation-payload pre { padding: 16px; background: #f4f7fb; border: 1px solid #dfe6f0; color: #223c59; font: 14px/1.8 "Cascadia Code", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 900px; overflow-y: auto; }
 .settings-panel { background: #fff; border: 1px solid var(--vb-line); border-radius: 2px; padding: 23px !important; }
 .settings-panel .prose { line-height: 1.75; }
+.profile-brief { color: var(--vb-muted); font-size: 16px; line-height: 1.6; }
+.profile-brief > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile-brief p { margin: 9px 0 0; font-size: 16px; }
+.selection-hint p { margin: 0; font-size: 16px; line-height: 1.6; color: var(--vb-muted); }
+.selection-hint details { margin-top: 5px; }
+.selection-hint summary { font-size: 14px; color: #315b95; }
+.selection-hint details p { margin-top: 8px; }
+.selection-hint.api-hint { padding: 10px 12px; border-left: 2px solid #c08b37; background: #fff8eb; }
+.selection-hint.api-hint > p { color: #785111; }
+#reader-selection-row { gap: 10px !important; flex-direction: column !important; }
+#reader-dataset, #reader-processing { min-width: 0 !important; width: 100% !important; flex: none !important; }
+#reader-dataset label { padding: 6px 8px; }
+#reader-options { margin-top: 0 !important; }
 .app-footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 35px; padding: 18px 0 0; border-top: 1px solid var(--vb-line); color: #53677f; font-size: 10px; line-height: 1.7; }
 .app-footer strong { font: 18px/1 Georgia, serif; color: var(--vb-ink); letter-spacing: -.5px; }
 @media (prefers-reduced-motion: reduce) { .gradio-container * { transition: none !important; animation: none !important; } }
@@ -192,11 +222,17 @@ details > summary { cursor: pointer; }
   #workspace-tabs > .tab-nav > button { white-space: nowrap; font-size: 14px !important; padding: 14px 2px !important; }
   #workspace-tabs > .tabitem { padding-top: 22px !important; }
   .digest-layout { flex-direction: column !important; gap: 22px !important; }
-  #control-desk { max-width: none; width: 100%; }
+  #control-desk { max-width: none; width: 100%; gap: 10px !important; }
+  .desk-heading { display: none; }
+  .profile-note { margin: 0 !important; }
+  #digest-status:has(.prose:empty), #digest-status:empty { display: none; }
   .desk-heading { padding-bottom: 1px; }
   .desk-heading p { max-width: none; }
   #reading-column { width: 100%; min-width: 0 !important; padding: 23px 21px 18px; }
   .issue-header h1 { font-size: 31px; }
+  .issue-header { padding-bottom: 10px; }
+  .issue-topline { flex-wrap: wrap; margin-bottom: 12px; }
+  .issue-topline .issue-date { font-size: 12px; }
   .issue-deck { font-size: 16px; }
   .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px 0; padding: 17px 0; }
   .metrics-strip > div { padding: 0 12px; }

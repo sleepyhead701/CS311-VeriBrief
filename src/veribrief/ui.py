@@ -13,6 +13,21 @@ from urllib.parse import urlsplit
 
 import gradio as gr
 
+from .reader import (
+    DATASET_CHOICES,
+    PROCESSING_CHOICES,
+    claim_explanation,
+    error_text,
+    mode_hint,
+    processing_label,
+    reader_summary,
+    relevance_reason,
+    status_label,
+    validate_reader_selection,
+    warning_text,
+)
+from .text import sentences
+
 CSS = Path(__file__).with_name("ui.css").read_text(encoding="utf-8")
 VERDICTS = {
     "supported": ("Khớp với nguồn", "supported"),
@@ -84,6 +99,40 @@ def _dashboard(stats: dict[str, Any]) -> str:
     )
 
 
+def _profile_html(profile: dict[str, Any] | None) -> str:
+    if not profile:
+        return '<p class="profile-empty">Tạo hồ sơ trong Tuỳ chọn bản tin để bắt đầu.</p>'
+    interests = profile.get("interests") or []
+    first = str(interests[0]) if interests else "Chưa có mối quan tâm"
+    short = first if len(first) <= 50 else first[:47].rsplit(" ", 1)[0] + "…"
+    more = f" +{len(interests) - 1}" if len(interests) > 1 else ""
+    return (
+        '<details class="profile-brief"><summary>Mối quan tâm: '
+        + _e(short + more)
+        + "</summary><p>"
+        + _e(" · ".join(interests))
+        + "</p></details>"
+    )
+
+
+def _selection_hint(dataset: str, mode: str) -> str:
+    short = {
+        "demo": "Local không gọi API, kể cả khi bạn đã nhập key.",
+        "live": "Đang chọn API: nội dung được gửi tới nhà cung cấp và có thể tính phí.",
+        "auto": (
+            "Tự động có thể gửi cả dữ liệu mẫu tới API tính phí khi có key."
+            if dataset == "demo"
+            else "Tự động dùng API khi có key; nếu không, xử lý local."
+        ),
+    }.get(mode, "Chọn cách xử lý trước khi tạo bản tin.")
+    return (
+        f'<div class="selection-hint {"api-hint" if mode != "demo" else "local-hint"}"><p>{_e(short)}</p>'
+        "<details><summary>Về nguồn và cách xử lý</summary><p>"
+        + _e(mode_hint(dataset, mode))
+        + "</p></details></div>"
+    )
+
+
 def _claim_html(claim: dict[str, Any], index: int, archived: bool = False) -> str:
     label, state = VERDICTS.get(claim.get("verdict", "unclear"), ("Chưa kiểm tra", "unclear"))
     evidence = claim.get("evidence") or []
@@ -93,111 +142,129 @@ def _claim_html(claim: dict[str, Any], index: int, archived: bool = False) -> st
             '<div class="source-quote"><blockquote>' + _e(ref.get("quote", "")) + "</blockquote>"
             '<div class="quote-origin">'
             + _link(ref.get("url"), "Mở bài gốc")
-            + f" · sentence {_e(ref.get('sentence_id', '—'))} · {_e(ref.get('article_id', ''))}</div></div>"
+            + f" · Câu nguồn s{_e(ref.get('sentence_id', '—'))}</div></div>"
         )
     if not quotes:
         quotes.append('<p class="muted">Không có đoạn bằng chứng được chấp nhận cho nhận định này.</p>')
-    reason = claim.get("reason") or "Chưa có giải thích từ bộ kiểm tra."
-    verifier = claim.get("verifier") or "pending"
-    confidence = claim.get("confidence")
-    confidence_note = ""
-    if confidence is not None:
-        confidence_note = f" · score {_number(confidence, 2)} (chưa hiệu chuẩn)"
+    reason = claim_explanation(claim)
     return (
         f'<li class="claim-row {"archived-claim" if archived else ""}">'
         f'<div class="claim-text"><span class="claim-index">{index:02d}</span><p>{_e(claim.get("text", ""))}</p></div>'
         f'<details class="evidence-drawer"><summary><span class="verdict verdict-{state}">{_e(label)}</span>'
         f'<span class="evidence-count">{len(evidence)} bằng chứng · xem đối chiếu</span></summary>'
         f'<div class="evidence-body"><p class="verification-reason">{_e(reason)}</p>{"".join(quotes)}'
-        f'<p class="verification-meta">Bộ kiểm tra: {_e(verifier)}{_e(confidence_note)}</p></div></details></li>'
+        "</div></details></li>"
     )
 
 
 def render_digest(run: dict[str, Any] | None) -> str:
-    """Render trusted structure and escaped, untrusted article/model strings."""
+    """Render concise finalized news; keep source checks available on demand."""
     if not run:
         return _empty(
             "Một bản tin, đúng điều bạn quan tâm.",
-            "Chọn hồ sơ ở bên trái rồi tạo bản tin. Demo local đã sẵn sàng, không cần API key. Mỗi nhận định sẽ đi kèm phần đối chiếu với câu trong bài gốc.",
+            "Chọn hồ sơ, nguồn bài và cách xử lý rồi nhấn Tạo bản tin. Dữ liệu mẫu và Local giúp bạn bắt đầu không cần key.",
         )
     options = run.get("options") or {}
     profile = run.get("profile") or {}
-    metrics = run.get("metrics") or {}
+    verified = options.get("verify", True)
+    completed = run.get("status") == "completed"
     is_demo = options.get("dataset") == "demo"
-    data_badge = "DỮ LIỆU GIẢ LẬP" if is_demo else "NGUỒN THẬT"
+    data_badge = "DỮ LIỆU MẪU · GIẢ LẬP" if is_demo else "TIN THẬT ĐÃ THU"
     badge_style = "demo" if is_demo else "live"
-    warnings = list(run.get("warnings") or [])
-    if not options.get("verify", True):
-        warnings.insert(
-            0, "Ablation: vòng kiểm chứng đang tắt. Các nhận định bên dưới chưa được xác nhận với nguồn."
+    items = (run.get("items") or []) if completed else []
+    evidence_note = (
+        "Tóm tắt chỉ dùng nhận định có bằng chứng từ bài gốc. Đối chiếu nguồn không phải xác minh sự thật độc lập."
+        if completed and verified
+        else (
+            "Các mục dưới đây là đầu ra thực nghiệm chưa được đối chiếu. Hãy đọc bài gốc trước khi sử dụng."
+            if completed
+            else "Lần chạy chưa hoàn tất; bản nháp chưa được công bố. Mở Thực nghiệm để xem bước cần xử lý."
         )
-    warning_html = "".join(f"<p>{_e(warning)}</p>" for warning in warnings)
-    if run.get("error"):
-        warning_html += f'<p class="error-message">{_e(run["error"])}</p>'
+    )
     blocks = [
-        (
-            '<header class="issue-header">'
-            f'<div class="issue-topline"><span class="data-badge {badge_style}">{data_badge}</span>'
-            f'<span class="issue-date">{_e(_date(run.get("created_at")))}</span></div>'
-            f"<h1>Bản tin cho {_e(profile.get('name', 'bạn'))}</h1>"
-            f'<p class="issue-deck">{_e(" · ".join(profile.get("interests") or []))}</p>'
-            f'<div class="issue-byline">{_e(run.get("backend", "local"))} / verifier: {_e(run.get("verification_backend", "local"))}'
-            f" <span>· {_e(run.get('status', ''))} · {_e(str(run.get('run_id', ''))[:18])}</span></div></header>"
-        ),
-        (
-            '<div class="metrics-strip">'
-            f'<div><span class="metric-label">Mục tin</span><strong>{_number(metrics.get("item_count", len(run.get("items") or [])))}</strong></div>'
-            f'<div><span class="metric-label">Nhận định khớp nguồn</span><strong>{_number(metrics.get("supported_claim_count"))}</strong></div>'
-            f'<div><span class="metric-label">Thời gian chạy</span><strong>{_number(float(metrics.get("duration_ms") or 0) / 1000, 2)}<small> giây</small></strong></div>'
-            f'<div><span class="metric-label">Chi phí API</span><strong>{_e(_cost(metrics.get("cost_usd")))}</strong></div></div>'
-        ),
-        '<div class="evidence-note">Đối chiếu với nguồn là kiểm tra tính nhất quán của tóm tắt với bài gốc; không xác nhận mọi thông tin trong bài gốc là sự thật.</div>',
+        '<header class="issue-header">'
+        f'<div class="issue-topline"><span class="data-badge {badge_style}">{data_badge}</span>'
+        f'<span class="processing-badge">{_e(processing_label(run))}</span>'
+        f'<span class="issue-date">{_e(_date(run.get("created_at")))}</span></div>'
+        f"<h1>Bản tin cho {_e(profile.get('name', 'bạn'))}</h1>"
+        f'<p class="issue-overview">{len(items)} mục tin · {_e(status_label(run.get("status", "")))}</p></header>',
+        '<p class="evidence-note">' + _e(evidence_note) + "</p>",
     ]
-    if warning_html:
+    if not verified:
         blocks.append(
-            '<aside class="run-notices" aria-label="Lưu ý của lần chạy">' + warning_html + "</aside>"
+            '<aside class="reader-alert">Kiểm chứng đang tắt. Nội dung này dành cho thực nghiệm, chưa được đối chiếu với nguồn.</aside>'
         )
-    items = run.get("items") or []
+    warnings = list(dict.fromkeys(warning_text(str(value)) for value in run.get("warnings") or []))
+    if warnings:
+        blocks.append(
+            '<details class="run-notices"><summary>Lưu ý về bản tin này</summary>'
+            + "".join(f"<p>{_e(warning)}</p>" for warning in warnings)
+            + "</details>"
+        )
+    if run.get("error"):
+        blocks.append(
+            '<aside class="reader-alert error-message">' + _e(error_text(str(run["error"]))) + "</aside>"
+        )
     if not items:
-        blocks.append(
-            _empty(
-                "Chưa có mục tin để xuất bản",
-                "Kiểm tra khoảng ngày, kho bài và dấu vết ở tab Thực nghiệm. Lần chạy có thể không tìm được bằng chứng đạt yêu cầu.",
-            )
+        message = (
+            "Mở Kho bài & nguồn để thu tin thật, hoặc tăng khoảng ngày trong Tuỳ chọn bản tin rồi thử lại."
+            if options.get("dataset") == "live" and completed
+            else "Chưa có nội dung đạt yêu cầu để xuất bản. Kiểm tra lựa chọn và mở Thực nghiệm để xem bước cần xử lý; bản nháp chưa hoàn tất không được hiển thị ở đây."
         )
+        blocks.append(_empty("Chưa có mục tin để đọc", message))
     for index, item in enumerate(items, 1):
         claims = item.get("claims") or []
         initial = item.get("initial_claims") or []
-        current_ids = {c.get("id") for c in claims}
-        removed = [c for c in initial if c.get("id") not in current_ids]
+        current_ids = {claim.get("id") for claim in claims}
+        removed = [claim for claim in initial if claim.get("id") not in current_ids]
+        summary = " ".join(sentences(reader_summary(item, verified=verified, completed=completed))[:3])
         blocks.append(
             f'<article class="digest-story"><div class="story-meta"><span class="story-number">{index:02d}</span>'
             f"<span>{_e(item.get('source', ''))}</span><span>{_e(_date(item.get('published_at')))}</span>"
             f'<span class="content-kind">{_e(KINDS.get(item.get("content_kind"), item.get("content_kind", "")))}</span></div>'
-            f"<h2>{_link(item.get('url'), item.get('title', 'Untitled'))}</h2>"
-            f'<p class="ranking-reason">{_e(item.get("ranking_reason", ""))}</p>'
+            f"<h2>{_link(item.get('url'), item.get('title', 'Bài viết'))}</h2>"
+        )
+        if summary:
+            blocks.append('<p class="story-summary">' + _e(summary) + "</p>")
+        else:
+            blocks.append(
+                '<p class="withheld-notice">Chưa đủ bằng chứng để xuất bản tóm tắt. Mở phần đối chiếu hoặc đọc bài gốc để xem thêm.</p>'
+            )
+        blocks.append('<p class="interest-reason">' + _e(relevance_reason(profile, item)) + "</p>")
+        review_claims = claims + removed
+        source_urls = {
+            ref.get("url") for claim in review_claims for ref in claim.get("evidence") or [] if ref.get("url")
+        }
+        if not source_urls and item.get("url"):
+            source_urls.add(item["url"])
+        blocks.append(
+            f'<details class="story-evidence"><summary>Đối chiếu {len(review_claims)} nhận định · {len(source_urls)} nguồn</summary>'
+            '<div class="story-evidence-body">'
         )
         if claims:
             blocks.append(
                 '<ol class="claims-list">'
-                + "".join(_claim_html(c, i) for i, c in enumerate(claims, 1))
+                + "".join(_claim_html(claim, i) for i, claim in enumerate(claims, 1))
                 + "</ol>"
             )
-        else:
+        if removed:
             blocks.append(
-                f'<p class="story-summary">{_e(item.get("summary") or "Không có nhận định đủ bằng chứng để xuất bản.")}</p>'
+                f'<details class="removed-drawer"><summary>Nhận định đã bỏ khỏi tóm tắt · {len(removed)}</summary><ol class="claims-list">'
+                + "".join(_claim_html(claim, i, archived=True) for i, claim in enumerate(removed, 1))
+                + "</ol></details>"
             )
-        if item.get("what_changed"):
+        if not review_claims:
             blocks.append(
-                '<div class="what-changed"><span class="eyebrow">ĐIỀU GÌ MỚI?</span><p>'
-                + _e(item["what_changed"])
-                + "</p></div>"
+                "<p>Chưa có nhận định đạt yêu cầu. Xem dấu vết ở Thực nghiệm để biết bước chưa hoàn tất.</p>"
             )
+        blocks.append("</div></details>")
         background = item.get("background") or []
-        if background:
+        if background or item.get("what_changed"):
             blocks.append(
-                f'<details class="background-drawer"><summary>Bối cảnh từ kho lưu trữ · {len(background)} bài</summary><div class="background-body">'
+                '<details class="background-drawer"><summary>Bối cảnh từ các bài trước</summary><div class="background-body">'
             )
+            if item.get("what_changed"):
+                blocks.append("<p>" + _e(item["what_changed"]) + "</p>")
             for old in background:
                 blocks.append(
                     '<div class="background-item">'
@@ -205,24 +272,20 @@ def render_digest(run: dict[str, Any] | None) -> str:
                     + f"<span>{_e(_date(old.get('published_at')))}</span><p>{_e(old.get('excerpt', ''))}</p></div>"
                 )
             blocks.append("</div></details>")
-        if removed:
-            blocks.append(
-                f'<details class="removed-drawer"><summary>Nhận định đã bỏ khỏi bản tin · {len(removed)}</summary><ol class="claims-list">'
-                + "".join(_claim_html(c, i, archived=True) for i, c in enumerate(removed, 1))
-                + "</ol></details>"
-            )
-        if item.get("translation"):
+        if item.get("translation") and summary and verified:
             blocks.append(
                 '<details class="translation-drawer"><summary>Bản dịch tiếng Việt</summary><p>'
                 + _e(item["translation"])
-                + "</p></details>"
+                + '</p><p class="translation-caveat">Bản dịch bổ sung chưa được kiểm chứng song ngữ độc lập; hãy đối chiếu bản tiếng Anh khi cần.</p></details>'
             )
         blocks.append(
             '<div class="story-footer">'
             + _link(item.get("url"), "Đọc bài gốc")
-            + f"<span>rank score {_number(item.get('rank_score'), 4)} · {_e(item.get('status', ''))}</span></div></article>"
+            + "<span>"
+            + _e(status_label(item.get("status", "")))
+            + "</span></div></article>"
         )
-    blocks.append('<div class="issue-end"><span>V.</span><p>Read less. Know why.</p></div>')
+    blocks.append('<div class="issue-end"><span>V.</span><p>Đọc gọn hơn. Hiểu rõ nguồn.</p></div>')
     return "".join(blocks)
 
 
@@ -419,7 +482,7 @@ def _error_message(exc: Exception, credentials: dict[str, Any] | None = None) ->
         secret = str((credentials or {}).get(key) or "")
         if secret:
             message = message.replace(secret, "[KEY ĐÃ CHE]")
-    return "Không thể thực hiện: " + message
+    return "Chưa thực hiện được: " + error_text(message)
 
 
 def build_app(workbench: Any = None) -> gr.Blocks:
@@ -441,6 +504,13 @@ def build_app(workbench: Any = None) -> gr.Blocks:
             latest = workbench.get_run(stats["latest_run_id"])
         except (ValueError, RuntimeError):
             pass
+    latest_profile_id = ((latest or {}).get("profile") or {}).get("id")
+    if any(profile["id"] == latest_profile_id for profile in profiles):
+        profile_id = latest_profile_id
+    selected_profile = next((profile for profile in profiles if profile["id"] == profile_id), None)
+    initial_dataset = ((latest or {}).get("options") or {}).get("dataset", "demo")
+    if initial_dataset not in {"demo", "live"}:
+        initial_dataset = "demo"
     sources = workbench.sources()
     source_choices = [(f"{s.get('name', s['id'])} · {s.get('kind', '')}", s["id"]) for s in sources]
     initial_articles = workbench.articles(dataset="demo", limit=200)
@@ -457,87 +527,57 @@ def build_app(workbench: Any = None) -> gr.Blocks:
                 with gr.Row(elem_classes="digest-layout", equal_height=False):
                     with gr.Column(scale=1, min_width=285, elem_id="control-desk"):
                         gr.HTML(
-                            '<div class="desk-heading"><span class="eyebrow">YOUR READING DESK</span><h2>Đọc có chọn lọc.</h2><p>Hồ sơ của bạn quyết định điều gì đáng đọc.</p></div>'
+                            '<div class="desk-heading"><span class="eyebrow">TUYỂN CHỌN CHO BẠN</span><h2>Đọc có chọn lọc.</h2></div>'
                         )
                         profile_select = gr.Dropdown(
                             profile_choices, value=profile_id, label="Hồ sơ người đọc", interactive=True
                         )
-                        profile_note = gr.Markdown(
-                            " · ".join(profiles[0].get("interests", []))
-                            if profiles
-                            else "Tạo hồ sơ để bắt đầu.",
-                            elem_classes="profile-note",
+                        profile_note = gr.HTML(_profile_html(selected_profile), elem_classes="profile-note")
+                        with gr.Row(elem_id="reader-selection-row"):
+                            dataset = gr.Radio(
+                                DATASET_CHOICES,
+                                value=initial_dataset,
+                                label="Nguồn bài",
+                                elem_id="reader-dataset",
+                                scale=1,
+                                min_width=140,
+                            )
+                            mode = gr.Dropdown(
+                                PROCESSING_CHOICES,
+                                value="demo",
+                                label="Cách xử lý",
+                                elem_id="reader-processing",
+                                scale=1,
+                                min_width=140,
+                            )
+                        selection_hint = gr.HTML(
+                            _selection_hint(initial_dataset, "demo"), elem_id="reader-selection-hint"
                         )
-                        dataset = gr.Radio(
-                            [("Giả lập — không cần mạng", "demo"), ("Tin thật — từ kho đã thu", "live")],
-                            value="demo",
-                            label="Kho dữ liệu",
-                        )
-                        mode = gr.Dropdown(
-                            [
-                                ("Tự động theo API key", "auto"),
-                                ("Local, không gọi API", "demo"),
-                                ("Mô hình thật", "live"),
-                            ],
-                            value="auto",
-                            label="Chế độ xử lý",
-                        )
-                        with gr.Row():
-                            top_k = gr.Slider(1, 20, value=10, step=1, label="Số mục tin")
-                            days = gr.Slider(1, 30, value=7, step=1, label="Trong số ngày")
                         generate_button = gr.Button(
                             "Tạo bản tin", variant="primary", elem_id="generate-button"
                         )
-                        digest_status = gr.Markdown(
-                            "Sẵn sàng. Demo local không cần API key.", elem_id="digest-status"
-                        )
-                        with gr.Accordion("Tuỳ chọn thực nghiệm", open=False):
-                            backend = gr.Dropdown(
-                                [
-                                    ("Tự động", "auto"),
-                                    ("Local baseline", "local"),
-                                    ("LLM structured output", "llm"),
-                                    ("BGE cross-encoder", "cross_encoder"),
-                                    ("Jev", "jev"),
-                                ],
-                                value="auto",
-                                label="Backend quyết định",
-                            )
-                            embedding = gr.Dropdown(
-                                [
-                                    ("LSA dense — local", "lsa"),
-                                    ("Sentence Transformers", "sentence_transformer"),
-                                ],
-                                value="lsa",
-                                label="Embedding",
-                            )
-                            candidate_k = gr.Slider(
-                                10, 100, value=50, step=5, label="Số ứng viên trước rerank"
-                            )
-                            dedup = gr.Checkbox(True, label="Gộp cùng sự kiện")
-                            history = gr.Checkbox(True, label="Truy hồi bối cảnh bài cũ")
-                            verify = gr.Checkbox(True, label="Kiểm chứng từng nhận định")
-                            routing = gr.Checkbox(True, label="Định tuyến mô hình")
-                            multi_agent = gr.Checkbox(True, label="Tách vai trò agent")
-                            translate = gr.Checkbox(False, label="Dịch tiếng Việt sau kiểm chứng (cần LLM)")
-                            gr.Markdown(
-                                "BGE dùng cho xếp hạng và gộp trùng; bộ kiểm chứng được ghi riêng trong mỗi lần chạy. Tắt một bước để làm ablation."
-                            )
-                        with gr.Accordion("Tạo / sửa hồ sơ", open=False):
-                            profile_name = gr.Textbox(
-                                label="Tên hồ sơ", placeholder="Ví dụ: Lập trình viên backend"
-                            )
-                            profile_interests = gr.Textbox(
-                                label="Mối quan tâm bằng tiếng Anh",
-                                lines=3,
-                                placeholder="Python, databases, distributed systems",
-                            )
-                            profile_excluded = gr.Textbox(
-                                label="Chủ đề loại trừ", placeholder="gaming, advertising"
-                            )
-                            profile_edit = gr.Checkbox(False, label="Cập nhật hồ sơ đang chọn")
-                            save_profile_button = gr.Button("Lưu hồ sơ")
-                            profile_save_status = gr.Markdown("")
+                        digest_status = gr.Markdown("", elem_id="digest-status")
+                        with gr.Accordion(
+                            "Tuỳ chọn bản tin · số mục, ngày, hồ sơ", open=False, elem_id="reader-options"
+                        ):
+                            with gr.Row():
+                                top_k = gr.Slider(1, 20, value=10, step=1, label="Số mục tin")
+                                days = gr.Slider(1, 30, value=7, step=1, label="Trong số ngày")
+                            with gr.Accordion("Tạo / sửa hồ sơ", open=False):
+                                profile_name = gr.Textbox(
+                                    label="Tên hồ sơ", placeholder="Ví dụ: Lập trình viên backend"
+                                )
+                                profile_interests = gr.Textbox(
+                                    label="Mối quan tâm bằng tiếng Anh",
+                                    lines=3,
+                                    placeholder="Python, databases, distributed systems",
+                                )
+                                profile_excluded = gr.Textbox(
+                                    label="Chủ đề loại trừ", placeholder="gaming, advertising"
+                                )
+                                profile_edit = gr.Checkbox(False, label="Cập nhật hồ sơ đang chọn")
+                                save_profile_button = gr.Button("Lưu hồ sơ")
+                                profile_save_status = gr.Markdown("")
                     with gr.Column(scale=3, min_width=320, elem_id="reading-column"):
                         digest_html = gr.HTML(render_digest(latest), elem_id="digest-reader")
                         with gr.Accordion("Xuất bản tin & phản hồi", open=False):
@@ -599,6 +639,38 @@ def build_app(workbench: Any = None) -> gr.Blocks:
                 gr.HTML(
                     '<div class="section-heading"><span class="eyebrow">MEASURE, THEN CLAIM</span><h1>Mỗi kết luận cần một phép đo.</h1><p>So sánh chất lượng, độ trễ và chi phí trên cùng dữ liệu. Smoke benchmark giả lập chỉ kiểm tra đường chạy.</p></div>'
                 )
+                with gr.Accordion("Tuỳ chọn thực nghiệm cho lần tạo tiếp theo", open=False):
+                    backend = gr.Dropdown(
+                        [
+                            ("Tự động", "auto"),
+                            ("Local baseline", "local"),
+                            ("LLM structured output", "llm"),
+                            ("BGE cross-encoder", "cross_encoder"),
+                            ("Jev", "jev"),
+                        ],
+                        value="auto",
+                        label="Backend quyết định",
+                    )
+                    embedding = gr.Dropdown(
+                        [
+                            ("LSA dense — local", "lsa"),
+                            ("Sentence Transformers", "sentence_transformer"),
+                        ],
+                        value="lsa",
+                        label="Embedding",
+                    )
+                    candidate_k = gr.Slider(10, 100, value=50, step=5, label="Số ứng viên trước rerank")
+                    dedup = gr.Checkbox(True, label="Gộp cùng sự kiện")
+                    history = gr.Checkbox(True, label="Truy hồi bối cảnh bài cũ")
+                    verify = gr.Checkbox(True, label="Kiểm chứng từng nhận định")
+                    routing = gr.Checkbox(True, label="Định tuyến mô hình")
+                    multi_agent = gr.Checkbox(True, label="Tách vai trò agent")
+                    translate = gr.Checkbox(False, label="Dịch tiếng Việt sau kiểm chứng (cần LLM)")
+                    gr.Markdown(
+                        "BGE dùng cho xếp hạng và gộp trùng; bộ kiểm chứng được ghi riêng trong mỗi lần chạy. "
+                        "BGE và Sentence Transformers có thể tải trọng số lần đầu; chọn LSA/Local để tránh tải mô hình. "
+                        "Nếu đang chọn Local ở tab Bản tin, không chọn bộ quyết định LLM/Jev hoặc bật dịch tiếng Việt."
+                    )
                 with gr.Row():
                     history_select = gr.Dropdown(
                         run_choices, value=(latest or {}).get("run_id"), label="Lịch sử lần chạy", scale=4
@@ -728,7 +800,7 @@ def build_app(workbench: Any = None) -> gr.Blocks:
 
         def choose_profile(selected: str):
             match = next((p for p in workbench.profiles() if p["id"] == selected), None)
-            return " · ".join((match or {}).get("interests", []))
+            return _profile_html(match)
 
         def save_profile(name, interests, excluded, edit, selected):
             try:
@@ -737,7 +809,7 @@ def build_app(workbench: Any = None) -> gr.Blocks:
                 return (
                     gr.Dropdown(choices=[(p["name"], p["id"]) for p in updated], value=saved["id"]),
                     "Đã lưu hồ sơ.",
-                    " · ".join(saved.get("interests", [])),
+                    _profile_html(saved),
                 )
             except Exception as exc:  # noqa: BLE001 -- sanitize every UI boundary
                 raise gr.Error(_error_message(exc)) from None
@@ -762,10 +834,24 @@ def build_app(workbench: Any = None) -> gr.Blocks:
         ):
             if not selected:
                 raise gr.Error("Tạo hoặc chọn một hồ sơ trước khi chạy.")
+            try:
+                validate_reader_selection(processing, decision, do_translate)
+            except ValueError as exc:
+                yield (
+                    previous,
+                    gr.skip(),
+                    _error_message(exc, credentials),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                )
+                return
             yield (
                 previous,
                 gr.skip(),
-                "Đang chạy pipeline. Kết quả sẽ xuất hiện khi các bước kiểm tra hoàn tất.",
+                "Đang tạo bản tin và đối chiếu nguồn. Kết quả sẽ xuất hiện khi hoàn tất.",
                 gr.skip(),
                 gr.skip(),
                 gr.skip(),
@@ -790,11 +876,9 @@ def build_app(workbench: Any = None) -> gr.Blocks:
             }
             try:
                 result = workbench.generate(selected, options, credentials or None)
-                message = f"Lần chạy `{result['run_id']}`: **{result.get('status', 'complete')}**. Xem bằng chứng trong từng mục và dấu vết ở tab Thực nghiệm."
+                message = "Bản tin đã sẵn sàng. Mở phần đối chiếu khi cần xem nguồn, hoặc xuất file để lưu."
                 if result.get("status") == "failed":
-                    message = "**Lần chạy thất bại.** " + str(
-                        result.get("error") or "Xem dấu vết để tìm bước lỗi."
-                    )
+                    message = "**Chưa tạo được bản tin.** " + error_text(str(result.get("error") or ""))
                 yield (
                     result,
                     render_digest(result),
@@ -895,7 +979,7 @@ def build_app(workbench: Any = None) -> gr.Blocks:
                     result.get("metrics", {}),
                     _trace_rows(result),
                     result,
-                    f"Đang xem `{identifier}`. Bản tin đã được mở ở tab Bản tin.",
+                    "Đã mở kết quả lưu trước đó ở tab Bản tin. Lần tạo tiếp theo vẫn theo lựa chọn xử lý hiện tại.",
                 )
             except Exception as exc:  # noqa: BLE001 -- sanitize every UI boundary
                 raise gr.Error(_error_message(exc)) from None
@@ -996,12 +1080,29 @@ def build_app(workbench: Any = None) -> gr.Blocks:
 
         def probe(settings):
             try:
-                return workbench.probe(settings or {})
+                result = workbench.probe(settings or {})
+                return {
+                    name: {
+                        **record,
+                        "message": (
+                            "Kết nối thành công."
+                            if record.get("ok")
+                            else error_text(
+                                "Missing API key"
+                                if "key" in str(record.get("message", "")).lower()
+                                else str(record.get("message", ""))
+                            )
+                        ),
+                    }
+                    for name, record in result.items()
+                }
             except Exception as exc:  # noqa: BLE001 -- sanitize every UI boundary
                 raise gr.Error(_error_message(exc, settings)) from None
 
         private = {"api_visibility": "private"}
         profile_select.change(choose_profile, profile_select, profile_note, **private)
+        dataset.change(_selection_hint, [dataset, mode], selection_hint, **private)
+        mode.change(_selection_hint, [dataset, mode], selection_hint, **private)
         save_profile_button.click(
             save_profile,
             [profile_name, profile_interests, profile_excluded, profile_edit, profile_select],
