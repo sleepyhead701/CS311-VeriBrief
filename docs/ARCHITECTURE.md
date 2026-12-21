@@ -1,4 +1,4 @@
-# VeriBrief Architecture Specification (Wave 1 & Wave 2)
+# VeriBrief Architecture Specification (Wave 1, Wave 2, Phase 8 & Phase 9)
 
 > **Status:** Binding architecture specification for Wave 1 (2-week core delivery) and Wave 2 (expansion).
 > **Companion Contracts:** `docs/API_CONTRACT.md` (HTTP/SSE schemas) and `docs/STORAGE_DESIGN.md` (`Repository` protocol & Supabase schema).
@@ -216,6 +216,113 @@ sequenceDiagram
 The legacy `web.sources` preset path (`read_brief_corpus`, newest 10 per shared source) remains for the CLI and Dev
 Studio but is not used by the main User UI.
 
+### 4.2 Phase 9: short database sessions around the stream
+
+`Workbench` receives a repository session factory instead of an open connection (`docs/STORAGE_DESIGN.md` §10).
+The stream reads everything it needs, closes the session, streams model work with no connection open, and opens a
+second short session only to save the terminal run.
+
+```mermaid
+sequenceDiagram
+    actor Browser
+    participant API as api/index.py
+    participant WB as services.Workbench
+    participant F as Repository session factory
+    participant DB as Postgres (pooler 6543)
+    participant W as Worker thread (ingest + LangGraph)
+    participant PS as ProviderSession
+
+    Browser->>API: POST /api/briefs/stream
+    API->>WB: stream_brief(request, headers, uploads)
+    WB->>WB: validate headers, options, DNS guard (no session)
+    rect rgb(235, 242, 250)
+        Note over WB,DB: Phase 1, read (target under 50 ms DB time)
+        WB->>F: open session (user or reader scope)
+        F->>DB: connect, set local role
+        WB->>DB: load_selected_articles, read_brief_corpus
+        alt open or read fails
+            WB-->>API: WorkbenchError storage_unavailable
+            API-->>Browser: 503 JSON, no frame sent
+        end
+        WB->>F: close session
+    end
+    WB->>W: start worker (stream_sse)
+    rect rgb(245, 245, 240)
+        Note over W,PS: Phase 2, no DB connection open
+        W->>PS: fetch, LLM crawl, writer, verifier, editor
+        W-->>API: node frames via queue
+        API-->>Browser: SSE run_started, node_started, node_finished, warning
+    end
+    W-->>WB: terminal frames queued (result + done, or error + done)
+    rect rgb(235, 242, 250)
+        Note over WB,DB: Phase 3, save in stream_sse save() (user scope only)
+        WB->>F: open new session
+        F->>DB: connect
+        WB->>DB: save_run(public snapshot, workspace)
+        WB->>F: close session
+        alt save fails
+            WB-->>API: frames replaced by error internal_error + done failed
+            API-->>Browser: SSE error, done
+        end
+    end
+    WB-->>API: terminal frames
+    API-->>Browser: SSE result, done
+    Note over WB,DB: Cancel or deadline: stream_sse saves status cancelled in its own phase-3 session. Reader-scope runs skip phase 3.
+```
+
+### 4.3 Phase 9: saved articles and share links
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        Card["DiscoverCard / ArticleDetailView<br/>Lưu · Chia sẻ"]
+        Guest["localStorage veribrief-guest-saved<br/>max 50, no content"]
+        Hist["ProfileHistoryView rows + ArticleDetailView<br/>Tạo / sao chép / thu hồi liên kết"]
+        Shared["/s/token read-only view"]
+    end
+    subgraph API["api/index.py"]
+        Saved["/api/me/saved"]
+        Share["/api/me/runs/{run_id}/share"]
+        Public["GET /api/share/{token}"]
+    end
+    subgraph Services
+        SV["services.saved"]
+        SH["services.shares<br/>scrub payload"]
+        RES["_result.brief_result<br/>allow_expired=True"]
+    end
+    subgraph Postgres
+        CA[("collections<br/>collection_articles")]
+        SR[("shared_runs")]
+        RU[("runs")]
+        AR[("articles")]
+    end
+    Card -- signed in --> Saved --> SV --> CA
+    Card -- guest --> Guest -. after sign-in, POST each .-> Saved
+    Hist -->|"share_path from GET /api/me/runs"| Share --> SH
+    SH -- get_run, user scope --> RU
+    SH -- create_share --> SR
+    Shared --> Public --> RES
+    RES -- shared_payload, reader scope --> SR
+    RES -- articles live --> AR
+```
+
+- Saved: one `saved` collection per user; saved rows survive TTL purge and stay verifiable for their saver only.
+- Share level A is client-only (Web Share API or clipboard; verified briefs share the Evidence-Gate Markdown).
+  Level B copies a scrubbed `publish()` snapshot into `shared_runs`, so the anonymous reader role never needs access to
+  `runs`. The insert policy and the public read both re-check completed + verified + `workspace = "user"`, so an
+  unverified payload is never served. The public view rebuilds `BriefResult` with the same history logic; sources the
+  reader cannot see are `source_expired`.
+
+### 4.4 Phase 9: OAuth and i18n (frontend only)
+
+- OAuth (Google, Microsoft/Azure) is a Supabase client call in `lib/supabaseAuth.ts`; the backend still verifies the
+  same Supabase JWT through JWKS and RLS still keys on `sub`. No new backend route.
+- UI language `vi | en` lives in `lib/i18n.ts` (typed dictionaries, a small React context, no new dependency),
+  persisted as `localStorage["veribrief-lang"]` and applied to `<html lang>` before paint. Article and claim content,
+  API error messages and pipeline prompts are not translated; the UI maps `error.code` to its own strings and falls
+  back to the server message for unknown codes. The Language Convention invariant (§7) is unchanged: Vietnamese stays
+  the default UI language.
+
 ---
 
 ## 5. File Migration Table
@@ -292,6 +399,7 @@ New packages `ingestion/`, `services/`, `cli/`, `api/index.py`, and `frontend/` 
 | **Wave 2** | Vercel Cron (`/api/cron/refresh`, `CRON_SECRET`, TTL purge) | `ingestion`, `storage`, `services`, `api` | `docs/API_CONTRACT.md`, `docs/STORAGE_DESIGN.md` |
 | **Wave 2** | ADLC evaluation dashboard (`supported` vs `contradicted`, latency) | `storage`, `services`, `api`, `cli`, `frontend` | `docs/STORAGE_DESIGN.md`, `docs/API_CONTRACT.md` |
 | **Phase 8** | Instant Discover feed (`GET /api/discover`, 0 LLM calls), two-step search (`POST /api/retrieve`, local top 24 + one LLM rerank), on-demand verify (`BriefRequest.article_ids`); legacy `web.sources` presets kept for CLI and Dev Studio | `rag`, `services`, `api`, `frontend` | `docs/API_CONTRACT.md` §3.1, §13, §14 |
+| **Phase 9** | OAuth (Google, Microsoft) via Supabase; short DB sessions around the stream (phase-1 read → close → stream → phase-3 save) and retrieve; saved articles "Xem sau" (`/api/me/saved`); share level A (Web Share / clipboard) and level B (`/s/<token>`, `shared_runs`); UI i18n `vi \| en` | `storage`, `services`, `api`, `frontend`, `supabase/migrations` | `docs/API_CONTRACT.md` §3.5, §9.1, §15, §16; `docs/STORAGE_DESIGN.md` §1.6, §9, §10; §4.2–4.4 here |
 
 ---
 

@@ -1,4 +1,4 @@
-# VeriBrief HTTP API Contract (Wave 1 + Wave 2 + Phase 8)
+# VeriBrief HTTP API Contract (Wave 1 + Wave 2 + Phase 8 + Phase 9)
 
 > **Status:** Binding contract for `api/index.py` (FastAPI on Vercel). Consumed by `frontend/` and mirrored by `cli/`
 > through `services.Workbench` (no business logic in route handlers). Companion docs: `docs/ARCHITECTURE.md`
@@ -15,7 +15,7 @@
 | Timestamps | ISO-8601 UTC with offset, e.g. `2026-12-15T08:00:00Z`; naive inputs → `422 invalid_request`. Ngoại lệ: ADLC hiểu ngày và thời điểm thiếu múi giờ theo UTC (§8.1). |
 | IDs | Opaque strings (`run_…`, `item_…`, `cl_…`, `a_…`) |
 | Unknown fields | Rejected (`extra="forbid"`, same as `Record`) → `422 invalid_request` |
-| Auth | Supabase JWT cho tuyến cá nhân và tùy chọn cho luồng tạo bản tin (§9). |
+| Auth | Supabase JWT cho tuyến cá nhân và tùy chọn cho luồng tạo bản tin (§9). `GET /api/share/{token}` là tuyến công khai; token trong đường dẫn là quyền truy cập (§16). |
 
 **Error envelope** (every non-2xx JSON response and every SSE `error` event payload):
 
@@ -39,18 +39,20 @@
 | 400 | `option_unavailable` | Server provider is unavailable, or a dependency for the selected option is unavailable (e.g. `embedding: "sentence_transformer"` on Vercel) |
 | 401 | `unauthorized` | Thiếu token ở tuyến cá nhân, hoặc thiếu/sai `CRON_SECRET` |
 | 401 | `invalid_token` | Header xác thực hoặc token Supabase không hợp lệ (§9), kể cả ở `GET /api/discover` và `POST /api/retrieve` (§13, §14) |
-| 404 | `not_found` | Unknown route/resource; all `/api/dev/*` routes when dev mode is off |
+| 404 | `not_found` | Unknown route/resource; all `/api/dev/*` routes when dev mode is off; unknown, demo, future-dated, expired-and-unsaved or not-visible `article_id` on `/api/me/saved/*` (§15); unknown or foreign `run_id` on `/api/me/runs/{run_id}/share`, invalid or revoked share token (§16). The ID is never echoed. |
 | 409 | `export_unverified` | Export of a `verify=false` (dev) run (§8) |
+| 409 | `saved_limit_reached` | `POST /api/me/saved/{article_id}` khi tài khoản đã lưu 500 bài (§15) |
+| 409 | `run_not_shareable` | `POST /api/me/runs/{run_id}/share` cho phiên không phải `workspace="user"`, `status="completed"`, `options.verify=true` (§16) |
 | 413 | `payload_too_large` | Body > 4 MB, file > 1 MB, or legacy input counts above §2 limits |
 | 415 | `unsupported_media_type` | Upload not `.txt`/`.md` or MIME not `text/plain`/`text/markdown` |
-| 422 | `invalid_request` | Schema/constraint violation (field path in `message`), including a `BriefRequest.article_ids` entry that is unknown, expired, demo, future-dated, filtered out or not visible (§3.1, before streaming) |
+| 422 | `invalid_request` | Schema/constraint violation (field path in `message`), including a `BriefRequest.article_ids` entry that is unknown, expired (except the caller's own saved articles, §15.3), demo, future-dated, filtered out or not visible (§3.1, before streaming); an `article_id` path on `/api/me/saved/*` that is not an `ArticleId` (§15) |
 | 422 | `invalid_encoding` | Upload/paste is not valid UTF-8 |
 | 422 | `no_articles` | Ingestion produced zero valid articles (stream: `stage: "ingest"`) |
 | 502 | `provider_error` | `POST /api/retrieve` only: LLM credentials resolved and every eligible provider failed the rerank call; the envelope has `error_kind` and `stage: "rerank"` (§14) |
 | 500 | `internal_error` | Sanitised unexpected failure |
 | 503 | `cron_unavailable` | Chưa cấu hình `CRON_SECRET` |
 | 409 | `source_limit_reached` | Thao tác tăng số nguồn đang bật khi tài khoản đã có ít nhất 10 nguồn đang bật (§9) |
-| 503 | `storage_unavailable` | Kho Supabase chưa sẵn sàng cho cron, tuyến cá nhân, luồng SSE trước khi bắt đầu, `GET /api/discover` hoặc `POST /api/retrieve` (§13, §14) |
+| 503 | `storage_unavailable` | Kho Supabase chưa sẵn sàng cho cron, tuyến cá nhân, luồng SSE trước khi bắt đầu (phiên đọc pha 1, §3.5), `GET /api/discover`, `POST /api/retrieve` (§13, §14) hoặc `GET /api/share/{token}` (§16) |
 | — (SSE) | `provider_error`, `pipeline_error`, `timeout`, `cancelled` | Failures after the stream started (§3) |
 
 Validation errors detected **before** the first SSE byte are returned as plain JSON with the HTTP status above. After
@@ -197,7 +199,8 @@ stream with the chosen IDs. The stream has no `query` field.
 - `services` loads the articles before the first SSE byte, from the `Repository` scope the stream already uses
   (`veribrief_reader` anonymously, `user` with a valid Bearer token, local SQLite or Memory without `DATABASE_URL`),
   through `Repository.articles("live")`. Each ID must be visible to the caller, `dataset = "live"`, not `is_demo`,
-  not expired, `published_at <= now`, and pass `allowed_for_profile(article, profile)` for the request `profile`
+  not expired (Phase 9: a signed-in caller's own saved articles are exempt from this one check, §15.3),
+  `published_at <= now`, and pass `allowed_for_profile(article, profile)` for the request `profile`
   after source-ID normalisation (§13.1). Exclusions and filters still apply (out-of-circle invariant, §5).
   An explicit Dev `options.as_of` moves the future-date cutoff to the earlier of `as_of` and the request time.
 - **`options.days` is not applied to `article_ids`:** TTL already bounds stored articles, and a Search hit may be
@@ -321,6 +324,32 @@ source not expired: `source_by_id[e.article_id].source_sentences[e.sentence_id].
   `budget` (call limit), and `provider_error` (other provider failure). Error messages are safe to display.
 - When no Server AI fallback remains or applies, standard calls honor HTTP 429 and 503 `Retry-After` delays
   of up to 30 s within the remaining run deadline. Longer delays return the classified provider error immediately.
+
+### 3.5 Database connection lifecycle (**Phase 9**)
+
+The stream no longer holds a database connection while the model works. `services.brief_session()` builds a
+`Workbench` with a **repository session factory** (`Callable[[], ContextManager[Repository]]`) instead of an open
+repository; each call opens one short session (Postgres `reader` or `user` scope, dev SQLite, or the request's single
+`MemoryRepository`) and closes it on exit.
+
+| Phase | When | Session | Repository calls |
+| :--- | :--- | :--- | :--- |
+| 1 — read | Inside `stream_brief()`, after header/option validation, before the first SSE byte | One session | `load_selected_articles` (`articles("live")`, `list_sources()`, Phase 9 `saved_articles()` for signed-in callers), `_read_corpus` (`articles(dataset)`, `list_sources()`) |
+| 2 — stream | Worker thread: ingest (SafeFetcher, LLM Crawl), LangGraph, `ProviderSession` | **None open** | None. The pipeline's own `save_run` / `upsert_articles` / `articles` calls go to its private per-run `MemoryRepository` (`rag.pipeline._sequence_store`); the `history` node reads that in-memory archive |
+| 3 — save | Terminal state (`completed`, `failed`, `cancelled`) | One new session | `save_run(snapshot)` with the run's `workspace`; skipped for reader-scope runs; dev BYOK runs of anonymous callers keep using `annotation_store()` (own short SQLite session) |
+
+Behaviour kept unchanged:
+
+- A phase-1 open or read failure raises `503 storage_unavailable` as plain JSON before any frame.
+- A phase-3 failure after a `completed`/`failed` terminal frame pair is ready replaces those frames with
+  `error {code: "internal_error"}` + `done {status: "failed"}` (the reader's existing `save()` exception path).
+  A failed save of a `cancelled` run is logged as "Could not save the cancelled run" and sends nothing.
+- `cancelled` snapshots are saved with `status = "cancelled"` and `error = "Run cancelled"`.
+- Without `DATABASE_URL` and dev mode, both phases share one `MemoryRepository`, so phase 3 writes where phase 1 read.
+
+The same rule applies to `POST /api/retrieve` (§14): one session reads the profile and local candidates, closes, then
+the optional rerank call runs with no session open. `GET /api/discover` (§13) and the `/api/me/*` routes (§9, §15, §16)
+already use one short session per request and make no network call inside it.
 
 ## 4. Server AI, Local Mode, and BYOK
 
@@ -666,8 +695,13 @@ Khi chưa cấu hình `DATABASE_URL`, luồng ẩn danh vẫn dùng kho cục b�
 | `GET /api/me/sources` | — | `200 list[Source]`; các nguồn cá nhân |
 | `POST /api/me/sources` | `{kind, locator, retention_hours?, name?, enabled?}` | `201 Source`; lưu theo `kind` và `locator`, giữ ID nếu nguồn đã tồn tại |
 | `DELETE /api/me/sources/{source_id}` | — | `204`; `source_id` là UUID |
-| `GET /api/me/runs?limit=&cursor=` | `limit` mặc định 20, từ 1 đến 100 | `200 {items: list[RunSummary], next_cursor: string \| null}` |
-| `GET /api/me/runs/{run_id}` | — | `200 BriefResult` khi hoàn tất, `200 RunSummary` ở các trạng thái còn lại |
+| `GET /api/me/runs?limit=&cursor=` | `limit` mặc định 20, từ 1 đến 100 | `200 {items: list[RunSummary], next_cursor: string \| null}`; mỗi mục có thêm `share_path: string \| null` (Phase 9, §16) |
+| `GET /api/me/runs/{run_id}` | — | `200 BriefResult` khi hoàn tất, `200 RunSummary` ở các trạng thái còn lại; cả hai có thêm `share_path: string \| null` (Phase 9, §16) |
+| `GET /api/me/saved` | — | `200 {items: list[SavedArticle]}` (Phase 9, §15) |
+| `POST /api/me/saved/{article_id}` | — | `201 SavedArticle` khi mới lưu, `200 SavedArticle` khi đã lưu (§15) |
+| `DELETE /api/me/saved/{article_id}` | — | `204`, lặp lại vẫn `204` (§15) |
+| `POST /api/me/runs/{run_id}/share` | — | `201 {token, path, created_at}` khi tạo mới, `200` với liên kết hiện có (§16) |
+| `DELETE /api/me/runs/{run_id}/share` | — | `204`; liên kết trả `404` ngay lập tức (§16) |
 
 `Source` gồm `id, kind, locator, retention_hours, name, enabled, shared`. `locator` nhận URL HTTP(S)
 cho `rss` hoặc `web`, `owner/repo` cho `github`, hoặc danh mục như `cs.CL` cho `arxiv`.
@@ -682,12 +716,46 @@ Nếu thao tác tăng số nguồn đang bật khi đã có ít nhất 10 nguồ
 hoặc xóa nguồn để giảm số nguồn đang bật. Khi tổng hợp, giao diện dùng 10 nguồn đang bật đầu tiên
 trong danh sách và hướng dẫn người dùng tắt bớt nguồn để chọn đúng nguồn muốn dùng.
 
-`RunSummary` gồm `run_id, created_at, status, supported_count, contradicted_count`. Lịch sử xếp theo
+`RunSummary` gồm `run_id, created_at, status, supported_count, contradicted_count` và, từ Phase 9, `share_path`. Lịch sử xếp theo
 `created_at desc, run_id desc`. Gửi nguyên `next_cursor` để lấy trang tiếp theo. Giá trị `null`
 đánh dấu trang cuối. Nếu bài nguồn không còn trong kho khi mở lại, `source_expired` là `true` và
 `source_sentences` là danh sách rỗng (§3.3).
 Hai tuyến lịch sử Người dùng chỉ phục vụ phiên thuộc không gian `user`. Chi tiết phiên Dev, phiên
 chưa kiểm chứng hoặc phiên cũ chưa ghi nguồn gốc trả `404 not_found`.
+
+`share_path` (Phase 9) có ở mỗi mục của `GET /api/me/runs` và ở chi tiết `GET /api/me/runs/{run_id}`:
+`"/s/<token>"` khi phiên đang có liên kết chia sẻ, ngược lại `null`. Danh sách lấy trường này bằng một
+`LEFT JOIN shared_runs` theo `run_id` (khóa duy nhất), không thêm truy vấn theo từng phiên. Kết quả SSE (§3.3) và bản
+xuất JSON (`services.export_json` lẫn giao diện) không chứa trường này, để token không lọt vào tệp tải xuống.
+
+### 9.1 Đăng nhập OAuth (Phase 9, chỉ ở frontend)
+
+Ngoài Magic Link, `AuthModal` có hai nút «Tiếp tục với Google» và «Tiếp tục với Microsoft». Frontend gọi
+`supabase.auth.signInWithOAuth({provider, options: {redirectTo: origin + pathname, scopes}})` với `provider`
+là `"google"` hoặc `"azure"`; `scopes` là `"email"` cho `azure` (Microsoft chỉ trả email khi xin rõ phạm vi này)
+và không gửi cho `google`. `detectSessionInUrl: true` giữ nguyên, nên SDK tự đọc phiên khi trình duyệt quay về.
+
+Backend không đổi: phiên OAuth là phiên Supabase bình thường, JWT vẫn được kiểm qua JWKS như trên, RLS vẫn dùng
+`sub`. Một người đăng nhập bằng Google và Magic Link cùng địa chỉ email nhận cùng `sub` chỉ khi Supabase liên kết
+danh tính (mặc định liên kết theo email đã xác minh).
+
+Khi quay về, nếu URL có `error`, `error_code` hoặc `error_description` (trong query hoặc hash), giao diện hiển thị
+một thông báo đã bản địa hóa theo `error_code`/`error` (ví dụ `access_denied` → người dùng đã hủy), **không** hiển thị
+nguyên văn `error_description`. Sau khi SDK đọc xong phiên, giao diện xóa các tham số xác thực (`access_token`,
+`refresh_token`, `expires_at`, `expires_in`, `token_type`, `type`, `provider_token`, `provider_refresh_token`,
+`code`, `error`, `error_code`, `error_description`) khỏi thanh địa chỉ bằng `history.replaceState`, giữ nguyên
+đường dẫn (kể cả `/s/<token>`) và các tham số khác. Token và mã không bao giờ được ghi log.
+
+**Ghi chú vận hành (một lần, trên Supabase Dashboard; không có bí mật trong tài liệu):**
+
+1. *Authentication → Providers → Google*: bật, dán Client ID/Secret của OAuth client loại *Web application* tạo ở
+   Google Cloud Console. Authorized redirect URI phía Google là `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. *Authentication → Providers → Azure*: bật, dán Application (client) ID và client secret của app đăng ký trên
+   Microsoft Entra ID; Azure Tenant URL để trống hoặc `https://login.microsoftonline.com/common` để nhận cả tài khoản
+   cá nhân và tổ chức. Redirect URI phía Entra là cùng callback Supabase ở trên.
+3. *Authentication → URL Configuration*: Site URL = URL production; Redirect URLs gồm `https://<production-host>/**`
+   và `http://localhost:5173/**` (thêm URL preview nếu cần).
+4. Secret của nhà cung cấp chỉ nằm trong Supabase Dashboard, không bao giờ trong `VITE_*`, repo hoặc Vercel env.
 
 ## 10. Sequence Diagram — SSE Brief Flow
 
@@ -766,12 +834,33 @@ sequenceDiagram
 | Relevance semantics | §5 reused unchanged by Discover and Retrieve |
 | No demo fallback | Discover and Retrieve storage failure → `503 storage_unavailable`; rerank failure → `502 provider_error` |
 
+### 11.2 Phase 9 Compatibility
+
+| Phase 9 item | Satisfied by |
+| :--- | :--- |
+| OAuth (Google, Microsoft) | Frontend `signInWithOAuth` (§9.1); backend JWT/JWKS and RLS unchanged |
+| Short DB sessions | Repository session factory: phase-1 read → close → stream with no connection → phase-3 save (§3.5); retrieve reads then closes before rerank |
+| Saved articles ("Xem sau") | `GET/POST/DELETE /api/me/saved[/{article_id}]` (§15) on `collections` / `collection_articles`; saved articles survive TTL purge for their saver and stay verifiable through `article_ids` |
+| Share level A | Client only: Web Share API or clipboard; verified briefs share the existing Evidence-Gate Markdown (§6) |
+| Share level B | `POST/DELETE /api/me/runs/{run_id}/share`, public `GET /api/share/{token}` (§16), `shared_runs` (migration `0004_public_shares.sql`) |
+| i18n `vi` / `en` | Frontend only. API error `message` strings are unchanged; the UI maps `error.code` to its own dictionary and falls back to the server message for unknown codes |
+| Wire compatibility | Additive only: new routes, `share_path` on the owner run list items and run detail, two new `409` codes. Existing request/response schemas, SSE frames and `BriefResult` are unchanged |
+
 ## 12. Open Questions
 
 1. `RunOptions.mode`/`DigestRun.mode` value `"demo"` for the Local path is a confusing legacy name; renaming is out of
    scope here (API exposes `run_mode`).
 2. `POST /api/retrieve` is public and spends one Server AI rerank call per request (more only through failover).
    Phase 8 has no per-IP rate limit. Add one (for example a Vercel firewall rule) before a broad launch.
+3. `GET /api/share/{token}` is public. Tokens carry 192 random bits, so guessing is not a practical threat, but each
+   lookup opens a reader connection. Phase 9 adds no per-IP limit; cover it with the same firewall rule as item 2.
+4. `shared_runs` accepts inserts from role `authenticated`, which Supabase PostgREST also exposes. The insert policy
+   pins the shareability rule (completed, verified, `workspace = "user"`, own run, payload version 1), but it cannot
+   prove that the payload's claims equal the stored run. A user could publish edited claims under their own link;
+   `publish()` re-validates every quote against articles the reader can see, so only quotes citing non-visible
+   (expired or private) articles could be invented. Closing this fully needs backend-only writes (no `insert` grant to
+   `authenticated` and a privileged path or `security definer` function that copies `runs.payload`); out of scope for
+   Phase 9.
 
 ## 13. Discover Feed — `GET /api/discover` (**Phase 8**)
 
@@ -1046,3 +1135,167 @@ carried into `envelope()` for this (the HTTP handler currently calls `envelope()
 - The `query` text is user content: it is not logged and not stored.
 - The deployed DNS guard applies to `X-LLM-Base-URL` before any connection (`400 invalid_llm_endpoint`).
 - Then verify: the client streams `POST /api/briefs/stream` with the chosen `article_ids` (§3.1).
+
+## 15. Saved Articles ("Xem sau") — `/api/me/saved` (**Phase 9**)
+
+One default collection per user, internal name `saved` (UI label «Xem sau» / "Saved"). It is created lazily on the
+first save; `collections_owner_name_key unique (owner_id, name)` makes creation idempotent. Named collections are out
+of scope. Storage rules: `docs/STORAGE_DESIGN.md` §1.6 and §2.
+
+| Item | Value |
+| :--- | :--- |
+| Auth | Required (`Authorization: Bearer <access_token>`); missing → `401 unauthorized`, bad → `401 invalid_token` |
+| Headers | `Cache-Control: no-store` on every response, errors included (existing `/api/me/*` handler) |
+| Errors | Existing `/api/me/*` envelope and Vietnamese account messages |
+| `article_id` path | `ArticleId` format (1–100 chars, no NUL) checked before any DB access → else `422 invalid_request` |
+| Storage | `account_session(user)`: Postgres scope `user` under RLS, one short session per request |
+
+### 15.1 `SavedArticle`
+
+`DiscoverCard` (§13.4) fields plus two, without `source_sentences`:
+
+```json
+{
+  "article_id": "a_3f9c0d2e81b7a6c4",
+  "title": "Postgres 18 ships asynchronous I/O",
+  "url": "https://www.postgresql.org/about/news/postgresql-18-released/",
+  "source": "PostgreSQL News",
+  "source_kind": "rss",
+  "origin_type": "web",
+  "published_at": "2026-12-18T09:00:00Z",
+  "excerpt": "PostgreSQL 18 adds an asynchronous I/O subsystem…",
+  "language": "en",
+  "content_kind": "feed_summary",
+  "score": null,
+  "match_tier": null,
+  "matched_keywords": [],
+  "matched_clusters": [],
+  "saved_at": "2026-12-20T07:12:44Z",
+  "expired": false
+}
+```
+
+- `excerpt` uses the Discover rule (normalized content, ≤ 300 chars, word boundary, `…`).
+- `score` and `match_tier` are `null` and the keyword lists are empty: saved items are not ranked.
+- `expired` is `true` when the article is past `expires_at` and not pinned. Saved articles are never purged
+  (STORAGE_DESIGN §2), so an expired item stays listed for its saver.
+
+### 15.2 Routes
+
+| Method and path | Success | Errors |
+| :--- | :--- | :--- |
+| `GET /api/me/saved` | `200 {"items": SavedArticle[]}`, newest `saved_at` first, then `article_id`; at most 500 | `401`, `503 storage_unavailable` |
+| `POST /api/me/saved/{article_id}` (no body; a body is ignored) | `201 SavedArticle` when newly saved; `200 SavedArticle` when already saved (even if it has since expired) | `404 not_found` (message «Không tìm thấy bài viết.»); `409 saved_limit_reached`; `422`; `401`; `503` |
+| `DELETE /api/me/saved/{article_id}` | `204`, also when it was not saved (idempotent) | `422`; `401`; `503` |
+
+Save eligibility (else `404 not_found`; the ID is never echoed): the article is visible to the caller (shared
+`owner_id IS NULL` or own), `is_demo = false` and `content_kind != "demo"`, `published_at <= now`, not expired, and its
+URL passes `is_safe_article_url`. The repository checks all of these, URL safety included, **before** it inserts, so a
+rejected article never takes a slot. `GET /api/me/saved` also drops any entry whose URL is not safe. An already-saved article returns `200` before these checks, so re-saving an expired
+saved item is not an error. The 501st distinct save returns `409 saved_limit_reached`
+(«Danh sách Xem sau đã đủ 500 bài. Hãy bỏ lưu bớt rồi thử lại.»); the limit is checked in the same write transaction.
+
+### 15.3 Verifying saved articles
+
+`BriefRequest.article_ids` (§3.1) accepts, for a signed-in caller, the union of:
+
+1. the existing eligible set (live, non-demo, unexpired, `published_at <= as_of`, within 90 days, profile filters), and
+2. the caller's saved articles that pass the **same** predicate except the expiry check.
+
+Demo, future-dated, filtered-out and other users' articles stay rejected with `422 invalid_request` (§1). Anonymous
+and reader-scope requests see only set 1.
+
+### 15.4 Guests
+
+Guests keep up to 50 entries in `localStorage["veribrief-guest-saved"]` as
+`[{article_id, title, url, source, saved_at}]` (no content, no keys) and see a banner inviting sign-in. After sign-in
+the client sends `POST /api/me/saved/{article_id}` once per entry, oldest first: `200`/`201`/`404` drop the entry,
+`409` drops the rest and shows the limit message, `401`/`5xx`/network errors stop and keep the remaining entries for
+the next sign-in. The key is removed when no entry remains.
+
+## 16. Share Links — `/api/me/runs/{run_id}/share`, `/api/share/{token}` (**Phase 9**)
+
+Level A sharing (Web Share API / clipboard) is client-only and has no endpoint. Level B publishes a read-only copy of a
+verified brief at `/s/<token>`. Storage: `shared_runs` (migration `0004_public_shares.sql`, STORAGE_DESIGN §9).
+
+**Shareable run:** owned by the caller, `workspace = "user"`, `status = "completed"`, `options.verify = true`.
+BYOK and dev-option runs are stored with `workspace = "dev"` and are therefore never shareable.
+
+**Token:** `secrets.token_urlsafe(24)` (32 chars, `^[A-Za-z0-9_-]{32}$`, 192 random bits), stored as-is so the owner
+can display it again. The URL is a capability: anyone with it can read the brief until the owner revokes it.
+
+### 16.1 Share payload (what becomes public)
+
+Built once at share time from the stored run (`get_run`, already a `public_run` / `publish` snapshot) and stored in
+`shared_runs.payload` as `{"version": 1, "run_mode": "local" | "byok", "run": DigestRun}`. `run_mode` uses the
+history rule (`"byok"` when `llm_provider_host` is set or `mode == "live"`). The `run` copy is scrubbed:
+
+| Field | Shared value | Why |
+| :--- | :--- | :--- |
+| `items[].claims`, `contradicted_claims`, `summary`, `translation`, `title`, `url`, `source`, `published_at`, `content_kind`, `article_ids`, `rank_score`, `background`, `what_changed`, `status`, `match_tier` | kept | The brief itself and its citations |
+| `items[].ranking_reason` | `""` | Free text written against the owner's interests |
+| `items[].matched_keywords` (and the derived `matched_clusters`) | `[]` | Reveals the owner's interests |
+| `profile` | `{"id": "shared", "name": "VeriBrief", "interests": []}` | Interests, exclusions, description and source filters may be personal; the brief renders without them |
+| `decisions`, `items[].initial_claims` | `[]` (already removed by `public_run`) | Raw LLM output |
+| `llm_provider_host`, `llm_model`, `usage` | `null`, `null`, `[]` | Provider metadata; `BriefResult` exposes neither |
+| `trace` | `[]` | Internal stage messages and error kinds |
+| `metrics` | only `supported_claims`, `contradicted_claims`, `duration_ms` | Counts the shared view displays |
+| `warnings` | kept | Already user-facing; contain no input text |
+| `error` | `null` | A completed run has none |
+| `run_id`, `created_at`, `options`, `workspace`, `status`, `mode`, `backend`, `verification_backend`, `prompt_version`, `pipeline_version` | kept | Needed by `publish()` / `BriefResult`; `run_id` grants nothing without the owner's JWT |
+
+No owner ID, email, BYOK key or base URL is ever part of a run snapshot. The payload still publishes cited titles,
+URLs and quotes, including pasted and uploaded text and `background` sources; the UI warns about this once before the
+first link is created.
+
+### 16.2 Owner routes
+
+Auth required, `Cache-Control: no-store`, existing `/api/me/*` envelope, `account_session(user)` (scope `user`).
+A `run_id` containing NUL or longer than 128 chars → `404 not_found` without a DB call.
+
+| Method and path | Success | Errors |
+| :--- | :--- | :--- |
+| `POST /api/me/runs/{run_id}/share` (no body) | `201 {"token", "path": "/s/<token>", "created_at"}` when created; `200` with the existing row when the run is already shared | `404 not_found` (not found or not owner; message «Không tìm thấy phiên tổng hợp.»); `409 run_not_shareable` («Chỉ có thể chia sẻ bản tin đã hoàn tất và đã kiểm chứng.»); `401`; `503` |
+| `DELETE /api/me/runs/{run_id}/share` | `204`, also when not shared; the old link returns `404` immediately. Sharing again later mints a new token | `404 not_found` (run not found or not owner); `401`; `503` |
+
+```json
+{"token": "q3V9mJ0xR2b8LwT5nY7cK1aZ4sD6fH0e", "path": "/s/q3V9mJ0xR2b8LwT5nY7cK1aZ4sD6fH0e",
+ "created_at": "2026-12-21T03:15:09Z"}
+```
+
+Concurrent `POST`s for one run converge on one row (`run_id` is unique; the loser re-reads and returns `200`).
+
+### 16.3 Public route — `GET /api/share/{token}`
+
+| Item | Value |
+| :--- | :--- |
+| Auth | None. The client sends no `Authorization` header; one that is sent is ignored |
+| Validation | `token` must match `^[A-Za-z0-9_-]{32}$` before any DB access, else `404 not_found` |
+| Storage | Postgres scope `reader` (role `veribrief_reader`); dev without `DATABASE_URL`: SQLite; neither configured: `404 not_found` (no share can exist in a per-request `MemoryRepository`) |
+| Headers | `Cache-Control: no-store` and `X-Robots-Tag: noindex` on every response, errors included |
+| `200` | `BriefResult` (§3.3) |
+| Errors | `404 not_found` («Liên kết chia sẻ không tồn tại hoặc đã bị thu hồi.») for invalid, unknown or revoked tokens; `503 storage_unavailable`. Never a demo fallback |
+
+Before building anything the service validates the stored row: `payload.version == 1`, `payload.run_mode` is
+`"local"` or `"byok"`, `payload.run` parses as `DigestRun`, and `run.status == "completed"`,
+`run.options.verify is true`, `run.workspace == "user"`. Any failure (including a malformed payload) returns the same
+`404 not_found` as an unknown token, never `422` or `500`, and never an unverified brief. The insert policy in
+`0004_public_shares.sql` enforces the same rule for rows written directly through PostgREST.
+
+The result is built with the history logic: `brief_result(run, reader.articles("live"), run_mode=payload.run_mode,
+allow_expired=True)`. Sources the reader can see now (shared, unexpired, live) carry `source_sentences`; every other
+source (expired, purged, or the owner's private paste/upload/web rows) has `source_expired: true` and
+`source_sentences: []`, while each claim keeps its `Evidence.quote`. As with history, a shared source whose stored
+content changed after the run can no longer validate its quotes, and those claims are withheld.
+
+### 16.4 Frontend route
+
+`/s/<token>` is served by the existing SPA fallback in `vercel.json` (`/((?!api/).*)` → `/index.html`), and
+`/api/share/*` by the existing `/api/(.*)` rewrite. `App.tsx` matches `location.pathname` against
+`^/s/([A-Za-z0-9_-]{32})$` (no router dependency) and renders a read-only view: `SplitWorkbench` citations plus
+Export MD/JSON, with no account, BYOK, save or share actions.
+
+Owner controls (create, copy, revoke) appear in two places: each `ProfileHistoryView` row, driven by `share_path` from
+`GET /api/me/runs`, and `ArticleDetailView` when the open result is the caller's own shareable run (opened from
+history, or the just-finished stream of a signed-in `workspace="user"`, verified run). Source links use `rel="noopener noreferrer"` so the token
+never leaves in a `Referer` header.
