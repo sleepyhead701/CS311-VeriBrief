@@ -1,0 +1,264 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import type { RunSummary, SavedArticle } from "../../src/api/types.ts";
+import { health, makeDiscoverCards, makeResult, sseForResult } from "../fixtures.ts";
+import {
+  defaultCorpusStats,
+  expectMobileTargets,
+  gotoWorkbench,
+  mockDiscover,
+  mockHealth,
+  openMobileRail,
+  railClick,
+  usePageChecks,
+} from "./workbench.ts";
+
+const accessToken = "phase9-access-token-fixture";
+const authorization = `Bearer ${accessToken}`;
+const shareToken = "q3V9mJ0xR2b8LwT5nY7cK1aZ4sD6fH0e";
+const result = makeResult();
+const card = makeDiscoverCards()[0];
+
+usePageChecks(test, [404]);
+
+async function stubClipboard(page: Page) {
+  await page.addInitScript(() => {
+    const copied: string[] = [];
+    Object.defineProperty(window, "__copied", { value: copied });
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => { copied.push(text); } },
+      configurable: true,
+    });
+  });
+}
+
+const copiedTexts = (page: Page) => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
+
+async function mockSignedIn(page: Page, appURL: string) {
+  await page.route("https://wave2.invalid/**", (route) => {
+    const request = route.request();
+    const headers = {
+      "access-control-allow-origin": appURL,
+      "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+    };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    if (new URL(request.url()).pathname === "/auth/v1/user") {
+      return route.fulfill({ json: { id: "21f800cb-bdfa-4a74-a4fa-c0de07653b43", email: "p9@example.invalid" }, headers });
+    }
+    return route.fulfill({ status: 404, json: {}, headers });
+  });
+  await page.route("**/api/health", (route) => route.fulfill({ json: { ...health(false), auth: { enabled: true } } }));
+  await page.route("**/api/corpus/stats", (route) => route.fulfill({ json: defaultCorpusStats }));
+  await page.route("**/api/me/profile", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/me/sources", (route) => route.fulfill({ json: [] }));
+  await mockDiscover(page);
+}
+
+function magicLink() {
+  return `/#${new URLSearchParams({
+    access_token: accessToken, refresh_token: "phase9-refresh-fixture",
+    expires_in: "3600", token_type: "bearer", type: "magiclink",
+  })}`;
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test.describe(theme, () => {
+    test("guest saves an article, sees it in Xem sau with the sign-in banner, and only the guest key is stored", async ({ page }) => {
+      await mockHealth(page);
+      await gotoWorkbench(page, theme);
+      const save = page.getByTestId(`discover-save-${card.article_id}`);
+      await expect(save).toHaveAttribute("aria-pressed", "false");
+      await save.click();
+      await expect(save).toHaveAttribute("aria-pressed", "true");
+      expect(await page.evaluate(() => Object.keys(localStorage).sort())).toEqual(["veribrief-guest-saved"]);
+      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("veribrief-guest-saved") ?? "[]"));
+      expect(Object.keys(stored[0]).sort()).toEqual(["article_id", "saved_at", "source", "title", "url"]);
+
+      await railClick(page, "rail-nav-saved");
+      await expect(page.getByTestId("topbar-title")).toHaveText("Xem sau");
+      await expect(page.getByTestId("saved-guest-banner")).toContainText("Đăng nhập để đồng bộ Xem sau");
+      const savedCard = page.getByTestId(`saved-guest-card-${card.article_id}`);
+      await expect(savedCard).toContainText(card.title);
+      if (page.viewportSize()!.width <= 390) await expectMobileTargets(page.getByTestId("saved-view"));
+
+      await page.reload();
+      await railClick(page, "rail-nav-saved");
+      await page.getByTestId(`saved-remove-${card.article_id}`).click();
+      await expect(page.getByTestId("saved-empty")).toBeVisible();
+      expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+    });
+
+    test("language switch updates labels and <html lang> and persists across reload", async ({ page }) => {
+      await mockHealth(page);
+      await gotoWorkbench(page, theme);
+      await openMobileRail(page);
+      await page.getByTestId("lang-btn-en").click();
+      await expect(page.locator("html")).toHaveAttribute("lang", "en");
+      await expect(page.getByTestId("lang-btn-en")).toHaveAttribute("aria-checked", "true");
+      await expect(page.getByTestId("rail-nav-saved")).toContainText("Saved");
+      await expect(page.getByText(card.title).first()).toBeVisible();
+      if (page.viewportSize()!.width <= 390) await expectMobileTargets(page.getByTestId("lang-switcher"));
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("lang", "en");
+      await expect(page.getByTestId("topbar-title")).toHaveText("Discover");
+      expect(await page.evaluate(() => localStorage.getItem("veribrief-lang"))).toBe("en");
+    });
+
+    test("public /s/<token> renders read-only without account or BYOK controls", async ({ page }) => {
+      await page.route(`**/api/share/${shareToken}`, (route) => route.fulfill({ json: result }));
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`/s/${shareToken}`);
+      await expect(page.getByTestId("shared-brief-banner")).toContainText("Bản tin được chia sẻ · chỉ đọc");
+      await expect(page.getByTestId("split-workbench")).toBeVisible();
+      await expect(page.getByTestId("export-download-json")).toBeVisible();
+      for (const hidden of ["export-share-btn", "left-rail", "rail-auth-btn", "dev-studio-btn"]) {
+        await expect(page.getByTestId(hidden)).toHaveCount(0);
+      }
+      await expect(page.locator('[data-testid^="source-save-"]')).toHaveCount(0);
+      const rels = await page.locator('a[target="_blank"]').evaluateAll((links) =>
+        links.map((link) => link.getAttribute("rel")));
+      expect(rels.every((rel) => rel?.includes("noopener") && rel.includes("noreferrer"))).toBe(true);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+    });
+  });
+}
+
+test("unknown share token shows the 404 view with a link home", async ({ page }) => {
+  await page.route("**/api/share/*", (route) =>
+    route.fulfill({ status: 404, json: { code: "not_found", message: "Liên kết chia sẻ không tồn tại hoặc đã bị thu hồi." } }));
+  await page.goto("/s/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+  await expect(page.getByTestId("shared-brief-404")).toContainText("Liên kết không tồn tại hoặc đã bị thu hồi");
+  await expect(page.getByTestId("shared-brief-home-link")).toHaveAttribute("href", "/");
+});
+
+test("share A falls back to the clipboard with the article URL", async ({ page }) => {
+  await stubClipboard(page);
+  await mockHealth(page);
+  await gotoWorkbench(page, "light");
+  await page.getByTestId(`discover-share-${card.article_id}`).click();
+  await expect(page.getByTestId("toast-host")).toContainText("Đã sao chép liên kết bài viết.");
+  expect(await copiedTexts(page)).toEqual([`${card.title}\n${card.url}`]);
+});
+
+test("search hits and web sources in the brief offer Save and Share; pasted sources do not", async ({ page }) => {
+  await mockHealth(page);
+  await page.route("**/api/briefs/stream", (route) =>
+    route.fulfill({ contentType: "text/event-stream", body: sseForResult(result) }));
+  await gotoWorkbench(page, "light");
+  await page.keyboard.press("Control+k");
+  await page.getByTestId("search-query-input").fill("rag");
+  await page.getByTestId("search-submit-btn").click();
+  const firstHit = page.locator('[data-testid^="search-hit-"]').first();
+  await expect(firstHit.locator('[data-testid^="search-save-"]')).toBeVisible();
+  await expect(firstHit.locator('[data-testid^="search-share-"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByTestId(`discover-verify-${card.article_id}`).click();
+  await expect(page.getByTestId("split-workbench")).toBeVisible();
+  const mobilePane = page.getByTestId("mobile-pane-source");
+  if (await mobilePane.isVisible()) await mobilePane.click();
+  await page.getByTestId("source-tab-a_web").click();
+  await expect(page.getByTestId("source-save-a_web")).toBeVisible();
+  await page.getByTestId("source-save-a_web").click();
+  await expect(page.getByTestId("source-save-a_web")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("source-tab-a_paste").click();
+  await expect(page.getByTestId("source-pane-actions")).toHaveCount(0);
+});
+
+test("signed-in save uses /api/me/saved and the Saved view lists server items", async ({ page, baseURL }) => {
+  await mockSignedIn(page, baseURL!);
+  await page.route("**/api/me/runs?*", (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
+  let saved: SavedArticle[] = [];
+  const writes: string[] = [];
+  await page.route("**/api/me/saved**", (route) => {
+    const request = route.request();
+    expect(request.headers().authorization).toBe(authorization);
+    if (request.method() === "GET") return route.fulfill({ json: { items: saved } });
+    writes.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    if (request.method() === "POST") {
+      const item: SavedArticle = { ...card, score: null, match_tier: null, matched_keywords: [], matched_clusters: [],
+        saved_at: "2026-12-21T03:00:00Z", expired: true };
+      saved = [item];
+      return route.fulfill({ status: 201, json: item });
+    }
+    saved = [];
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(magicLink());
+  const save = page.getByTestId(`discover-save-${card.article_id}`);
+  await save.click();
+  await expect(save).toHaveAttribute("aria-pressed", "true");
+  await railClick(page, "rail-nav-saved");
+  await expect(page.getByTestId("saved-guest-banner")).toHaveCount(0);
+  await expect(page.getByTestId(`saved-expired-${card.article_id}`)).toContainText("Đã hết hạn trong kho");
+  await page.getByTestId(`discover-save-${card.article_id}`).click();
+  await expect.poll(() => writes).toEqual([
+    `POST /api/me/saved/${card.article_id}`, `DELETE /api/me/saved/${card.article_id}`,
+  ]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => !/^sb-[a-z0-9-]+-auth-token(-code-verifier)?$/.test(key))))
+    .toEqual([]);
+});
+
+test("share B: create with warning, copy and revoke a link from history; state survives reload", async ({ page, baseURL }) => {
+  await stubClipboard(page);
+  await mockSignedIn(page, baseURL!);
+  await page.route("**/api/me/saved", (route) => route.fulfill({ json: { items: [] } }));
+  let sharePath: string | null = null;
+  const run: () => RunSummary = () => ({
+    run_id: result.run_id, created_at: result.created_at, status: "completed",
+    supported_count: 2, contradicted_count: 1, share_path: sharePath,
+  });
+  await page.route("**/api/me/runs?*", (route) => route.fulfill({ json: { items: [run()], next_cursor: null } }));
+  await page.route(`**/api/me/runs/${result.run_id}`, (route) =>
+    route.fulfill({ json: { ...result, workspace: "user", share_path: sharePath } }));
+  await page.route(`**/api/me/runs/${result.run_id}/share`, (route) => {
+    expect(route.request().headers().authorization).toBe(authorization);
+    if (route.request().method() === "POST") {
+      sharePath = `/s/${shareToken}`;
+      return route.fulfill({ status: 201, json: { token: shareToken, path: sharePath, created_at: "2026-12-21T03:15:09Z" } });
+    }
+    sharePath = null;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(magicLink());
+  await railClick(page, "rail-nav-profile");
+  await page.getByTestId("profile-tab-history").click();
+  await page.getByTestId(`share-create-${result.run_id}`).click();
+  const dialog = page.getByTestId(`share-confirm-dialog-${result.run_id}`);
+  await expect(dialog).toContainText("kể cả văn bản bạn dán hoặc tải lên");
+  await page.getByTestId(`share-confirm-proceed-${result.run_id}`).click();
+  const url = page.getByTestId(`share-url-${result.run_id}`);
+  await expect(url).toHaveText(`${baseURL}/s/${shareToken}`);
+  await page.getByTestId(`share-copy-${result.run_id}`).click();
+  expect(await copiedTexts(page)).toEqual([`${baseURL}/s/${shareToken}`]);
+  if (page.viewportSize()!.width <= 390) await expectMobileTargets(page.getByTestId(`share-panel-${result.run_id}`));
+
+  await page.reload();
+  await railClick(page, "rail-nav-profile");
+  await page.getByTestId("profile-tab-history").click();
+  await expect(page.getByTestId(`share-url-${result.run_id}`)).toBeVisible();
+  await page.getByTestId(`share-revoke-${result.run_id}`).click();
+  await expect(page.getByTestId(`share-create-${result.run_id}`)).toBeVisible();
+  expect(sharePath).toBeNull();
+
+  // The same controls appear in ArticleDetailView for the owned run opened from history.
+  await page.getByTestId(`server-history-restore-${result.run_id}`).click();
+  const detailControls = page.getByTestId("detail-share-controls");
+  await detailControls.getByTestId(`share-create-${result.run_id}`).click();
+  // The page reloaded above, so the in-memory warning acknowledgement is gone.
+  await page.getByTestId(`share-confirm-proceed-${result.run_id}`).click();
+  await expect(detailControls.getByTestId(`share-url-${result.run_id}`)).toHaveText(`${baseURL}/s/${shareToken}`);
+});
+
+test("collapsed desktop rail toggles VI and EN with one button", async ({ page }) => {
+  test.skip(page.viewportSize()!.width <= 900, "the rail does not collapse on mobile");
+  await mockHealth(page);
+  await gotoWorkbench(page, "light");
+  await page.getByTestId("rail-collapse-btn").click();
+  await expect(page.getByTestId("lang-switcher")).toBeHidden();
+  await page.getByTestId("lang-collapsed-btn").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByTestId("lang-collapsed-btn")).toContainText("EN");
+});
