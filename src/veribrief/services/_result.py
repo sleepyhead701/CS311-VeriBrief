@@ -11,6 +11,10 @@ from .errors import WorkbenchError
 from .export import markdown_for_result
 
 
+def history_run_mode(run: DigestRun) -> RunMode:
+    return "byok" if run.llm_provider_host or run.mode == "live" else "local"
+
+
 def _evidence_valid(claim: Claim, articles: dict[str, Article], allow_expired: bool) -> bool:
     if not allow_expired:
         return validate_evidence(claim, articles)

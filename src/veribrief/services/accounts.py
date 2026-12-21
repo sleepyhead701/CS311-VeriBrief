@@ -47,19 +47,29 @@ class RunSummary(Record):
     status: str
     supported_count: int
     contradicted_count: int
+    share_path: str | None = None
 
     @classmethod
-    def from_run(cls, run: DigestRun) -> Self:
+    def from_run(cls, run: DigestRun, token: str | None = None) -> Self:
         return cls(
             run_id=run.run_id, created_at=run.created_at, status=run.status,
             supported_count=run.metrics.get("supported_claims", 0),
             contradicted_count=run.metrics.get("contradicted_claims", 0),
+            share_path=share_path(token) if token is not None else None,
         )
 
 
 class RunPage(Record):
     items: list[RunSummary]
     next_cursor: str | None
+
+
+class OwnedBriefResult(BriefResult):
+    share_path: str | None = None
+
+
+def share_path(token: str) -> str:
+    return f"/s/{token}"
 
 
 def list_personal_sources(repository: Repository) -> list[Source]:
@@ -83,8 +93,9 @@ def delete_personal_source(repository: Repository, source_id: UUID) -> None:
 
 
 def list_personal_runs(repository: Repository, limit: int, cursor: str | None) -> RunPage:
-    runs = repository.list_runs(limit + 1, _parse_cursor(cursor) if cursor is not None else None, workspace="user")
-    items = [RunSummary.from_run(run) for run in runs[:limit]]
+    key = _parse_cursor(cursor) if cursor is not None else None
+    runs = repository.list_runs_with_share(limit + 1, key, workspace="user")
+    items = [RunSummary.from_run(run, token) for run, token in runs[:limit]]
     next_cursor = None
     if len(runs) > limit:
         last = items[-1]
@@ -110,10 +121,29 @@ def _parse_cursor(cursor: str) -> tuple[datetime, str]:
     return created_at, run_id
 
 
-def get_personal_run(repository: Repository, run_id: str) -> BriefResult | RunSummary:
-    run = repository.get_run(run_id) if "\x00" not in run_id else None
-    if run is None or run.workspace != "user" or not run.options.verify:
-        raise WorkbenchError("not_found", message="Không tìm thấy phiên tổng hợp.")
+def run_not_found() -> WorkbenchError:
+    return WorkbenchError("not_found", message="Không tìm thấy phiên tổng hợp.")
+
+
+def validate_run_id(run_id: str) -> None:
+    if "\x00" in run_id or len(run_id) > 128:
+        raise run_not_found()
+
+
+def require_owned_run(repository: Repository, run_id: str) -> DigestRun:
+    validate_run_id(run_id)
+    run = repository.get_run(run_id)
+    if run is None:
+        raise run_not_found()
+    return run
+
+
+def get_personal_run(repository: Repository, run_id: str) -> OwnedBriefResult | RunSummary:
+    run = require_owned_run(repository, run_id)
+    if run.workspace != "user" or not run.options.verify:
+        raise run_not_found()
     if run.status == "completed":
-        return Workbench(repository).brief_result(run)
+        result = Workbench(repository).brief_result(run)
+        share = repository.get_share(run_id)
+        return OwnedBriefResult(**result.model_dump(), share_path=share_path(share.token) if share else None)
     return RunSummary.from_run(run)

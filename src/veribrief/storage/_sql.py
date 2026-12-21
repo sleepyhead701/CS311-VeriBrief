@@ -20,8 +20,9 @@ from veribrief.core.models import (
     Source,
     is_source_id,
 )
-from veribrief.core.text import canonical_url
+from veribrief.core.text import canonical_url, is_safe_article_url
 from veribrief.storage._common import (
+    _ARTICLE_EXPIRED_SQL,
     _ARTICLE_ID_CONFLICT,
     _SOURCE_ID_CONFLICT,
     _adlc_summary,
@@ -29,6 +30,7 @@ from veribrief.storage._common import (
     _article_metadata,
     _content_hash,
     _coverage_status,
+    _expired,
     _expires_at,
     _new_feedback,
     _retention_delta,
@@ -42,11 +44,18 @@ from veribrief.storage._sql_corpus import (
     select_articles,
     upsert_article,
 )
-from veribrief.storage.base import SourceCoverage, SourceQuota
+from veribrief.storage.base import SavedEntry, SavedLimitReached, ShareRecord, SourceCoverage, SourceQuota
 
 _OWNED = "(owner_id = ? or (owner_id is null and ?))"
 _INSERT_SOURCE = """insert into main.sources
     (id, owner_id, kind, locator, retention_hours, name, enabled, created_at)"""
+_SAVED_ROWS = """from main.collection_articles ca
+    join main.collections c on c.id = ca.collection_id
+    join main.articles a on a.uid = ca.article_uid
+    where c.owner_id = ? and c.name = 'saved' and (a.owner_id is null or a.owner_id = c.owner_id)"""
+_ARTICLE_COLUMNS = ", ".join("a." + field for field in ("article_id", *ARTICLE_FIELDS[1:], "metadata"))
+_SAVED_ENTRY = f"""select {_ARTICLE_COLUMNS}, a.expires_at, ca.added_at {_SAVED_ROWS}
+    and a.article_id = ? order by a.owner_id is null limit 1"""
 
 
 class _Cursor(Protocol):
@@ -482,19 +491,166 @@ class _SQLRepository(ABC):
             ).fetchone()
             return DigestRun.model_validate(self._decode_json(row[0])) if row is not None else None
 
+    def _account_owner(self) -> str:
+        if self._owner_id is None:
+            raise PermissionError("An owner-bound repository is required")
+        return self._owner_id
+
+    def _saved_write(self) -> AbstractContextManager[_Execute]:
+        return self._transaction(write=True)
+
+    def _saved_entry(self, row: tuple, now: datetime) -> SavedEntry:
+        raw_expiry, saved_at = row[-2:]
+        article = self._load_article(row[:-2])
+        expiry = datetime.fromisoformat(raw_expiry) if isinstance(raw_expiry, str) else raw_expiry
+        return SavedEntry(article=article, saved_at=saved_at, expired=_expired(expiry, article.is_pinned, now))
+
+    def saved_articles(self, limit: int = 500) -> list[SavedEntry]:
+        owner = self._account_owner()
+        now = self._clock()
+        with self._transaction() as execute:
+            rows = execute(
+                f"""select {_ARTICLE_COLUMNS}, a.expires_at, ca.added_at {_SAVED_ROWS}
+                    order by a.owner_id is null, ca.added_at desc, a.article_id""",
+                (owner,),
+            ).fetchall()
+        entries: dict[str, SavedEntry] = {}
+        for row in rows:
+            if row[0] not in entries:
+                entries[row[0]] = self._saved_entry(row, now)
+        ordered = sorted(entries.values(), key=lambda entry: (-entry.saved_at.timestamp(), entry.article.id))
+        return [entry for entry in ordered if is_safe_article_url(entry.article.url)][:max(0, limit)]
+
+    def save_article(self, article_id: str, *, limit: int = 500) -> tuple[SavedEntry, bool]:
+        owner = self._account_owner()
+        with self._saved_write() as execute:
+            now = self._clock()
+            timestamp = self._time(now)
+            existing = execute(_SAVED_ENTRY, (owner, article_id)).fetchone()
+            if existing is not None:
+                return self._saved_entry(existing, now), False
+            row = execute(
+                f"""select a.uid, {_ARTICLE_COLUMNS} from main.articles a
+                    where (a.owner_id is null or a.owner_id = ?) and a.article_id = ?
+                    and not a.is_demo and a.content_kind <> 'demo' and a.published_at <= ?
+                    and not ({_ARTICLE_EXPIRED_SQL}) order by a.owner_id is null limit 1""",
+                (owner, article_id, timestamp, timestamp),
+            ).fetchone()
+            if row is None:
+                raise LookupError("Article is unavailable")
+            article = self._load_article(row[1:])
+            if not is_safe_article_url(article.url):
+                raise LookupError("Article is unavailable")
+            count, = execute(f"select count(*) {_SAVED_ROWS}", (owner,)).fetchone()
+            if count >= limit:
+                raise SavedLimitReached
+            execute(
+                """insert into main.collections (id, owner_id, name, created_at) values (?, ?, 'saved', ?)
+                    on conflict (owner_id, name) do nothing""",
+                (str(uuid4()), owner, timestamp),
+            )
+            inserted = execute(
+                """insert into main.collection_articles (collection_id, article_uid, added_at)
+                    select id, ?, ? from main.collections where owner_id = ? and name = 'saved'
+                    on conflict do nothing returning added_at""",
+                (row[0], timestamp, owner),
+            ).fetchone()
+            if inserted is None:
+                existing = execute(_SAVED_ENTRY, (owner, article_id)).fetchone()
+                if existing is None:
+                    raise LookupError("Article is unavailable")
+                return self._saved_entry(existing, now), False
+            return SavedEntry(article=article, saved_at=inserted[0], expired=False), True
+
+    def unsave_article(self, article_id: str) -> bool:
+        owner = self._account_owner()
+        with self._saved_write() as execute:
+            return bool(execute(
+                """delete from main.collection_articles where collection_id in
+                        (select id from main.collections where owner_id = ? and name = 'saved')
+                    and article_uid in (select uid from main.articles where article_id = ?)""",
+                (owner, article_id),
+            ).rowcount)
+
     def list_runs(
         self, limit: int, cursor: tuple[datetime, str] | None = None, *, workspace: RunWorkspace | None = None
     ) -> list[DigestRun]:
+        return [run for run, _ in self._list_runs(limit, cursor, workspace, include_share=False)]
+
+    def list_runs_with_share(
+        self, limit: int, cursor: tuple[datetime, str] | None = None, *, workspace: RunWorkspace | None = None
+    ) -> list[tuple[DigestRun, str | None]]:
+        self._account_owner()
+        return self._list_runs(limit, cursor, workspace, include_share=True)
+
+    def _list_runs(
+        self, limit: int, cursor: tuple[datetime, str] | None, workspace: RunWorkspace | None, *, include_share: bool,
+    ) -> list[tuple[DigestRun, str | None]]:
+        join = (
+            "left join main.shared_runs s on s.run_id = runs.run_id and s.owner_id = runs.owner_id"
+            if include_share else ""
+        )
+        token = "s.token" if include_share else "null"
         with self._transaction() as execute:
-            after = "and (created_at, run_id) < (?, ?)" if cursor is not None else ""
+            after = "and (runs.created_at, runs.run_id) < (?, ?)" if cursor is not None else ""
             key = (self._time(cursor[0]), cursor[1]) if cursor is not None else ()
-            workspace_filter = "and payload ->> 'workspace' = ?" if workspace is not None else ""
+            workspace_filter = "and runs.payload ->> 'workspace' = ?" if workspace is not None else ""
             rows = execute(
-                f"""select payload from main.runs where {_OWNED} {after} {workspace_filter}
-                    order by created_at desc, run_id desc limit ?""",
+                f"""select runs.payload, {token} from main.runs {join}
+                    where (runs.owner_id = ? or (runs.owner_id is null and ?)) {after} {workspace_filter}
+                    order by runs.created_at desc, runs.run_id desc limit ?""",
                 (*self._owner_params, *key, *((workspace,) if workspace is not None else ()), max(0, limit)),
             ).fetchall()
-            return [DigestRun.model_validate(self._decode_json(payload)) for (payload,) in rows]
+        return [(DigestRun.model_validate(self._decode_json(payload)), share) for payload, share in rows]
+
+    def _get_share(self, execute: _Execute, owner: str, run_id: str) -> ShareRecord | None:
+        row = execute(
+            "select token, created_at from main.shared_runs where owner_id = ? and run_id = ?", (owner, run_id)
+        ).fetchone()
+        return ShareRecord(token=row[0], run_id=run_id, created_at=row[1]) if row is not None else None
+
+    def get_share(self, run_id: str) -> ShareRecord | None:
+        owner = self._account_owner()
+        with self._transaction() as execute:
+            return self._get_share(execute, owner, run_id)
+
+    def _share_write(self) -> AbstractContextManager[_Execute]:
+        return self._transaction(write=True)
+
+    def create_share(self, run_id: str, token: str, payload: dict) -> tuple[ShareRecord, bool]:
+        owner = self._account_owner()
+        with self._share_write() as execute:
+            created_at = self._clock()
+            inserted = execute(
+                """insert into main.shared_runs (token, run_id, owner_id, payload, created_at)
+                    select ?, ?, ?, ?, ?
+                    where exists (select 1 from main.runs where run_id = ? and owner_id = ?)
+                    on conflict (run_id) do nothing""",
+                (token, run_id, owner, self._encode_json(payload), self._time(created_at), run_id, owner),
+            ).rowcount
+            if inserted:
+                return ShareRecord(token=token, run_id=run_id, created_at=created_at), True
+            existing = self._get_share(execute, owner, run_id)
+            if existing is None:
+                raise LookupError("Run is unavailable")
+            return existing, False
+
+    def delete_share(self, run_id: str) -> bool:
+        owner = self._account_owner()
+        with self._transaction(write=True) as execute:
+            return bool(execute(
+                "delete from main.shared_runs where owner_id = ? and run_id = ?", (owner, run_id),
+            ).rowcount)
+
+    def shared_payload(self, token: str) -> dict | None:
+        with self._transaction(reader_allowed=True) as execute:
+            row = execute("select payload from main.shared_runs where token = ?", (token,)).fetchone()
+        if row is not None:
+            try:
+                return self._decode_json(row[0])
+            except ValueError:
+                return None
+        return None
 
     def adlc_metrics(
         self, group_by: Literal["prompt_version", "pipeline_version"], start: datetime, end: datetime, *,

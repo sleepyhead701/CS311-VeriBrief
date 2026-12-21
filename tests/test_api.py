@@ -349,6 +349,7 @@ def test_disconnect_during_fetch_saves_cancelled_run(client, monkeypatch, tmp_pa
         task = asyncio.create_task(client.app(scope, incoming.get, send))
         try:
             await asyncio.wait_for(wait_for(first_fetch.is_set), 1)
+            assert exits == ["repository closed"]
             if abort == "disconnect":
                 incoming.put_nowait({"type": "http.disconnect"})
             elif abort == "send-failure":
@@ -369,7 +370,7 @@ def test_disconnect_during_fetch_saves_cancelled_run(client, monkeypatch, tmp_pa
     asyncio.run(replay())
     assert time.monotonic() - started < 10
     assert fetches == urls[:1]
-    assert exits == ["fetcher closed", "saved cancelled", "repository closed"]
+    assert exits == ["repository closed", "fetcher closed", "saved cancelled", "repository closed"]
     with closing(sqlite3.connect(tmp_path / "veribrief.sqlite")) as connection:
         assert connection.execute("select status from runs").fetchall() == [("cancelled",)]
     assert [event for event, _ in parse_sse(b"".join(frames).decode())] == ["node_started"]

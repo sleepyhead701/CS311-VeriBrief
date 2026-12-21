@@ -4,10 +4,11 @@ import os
 import sqlite3
 import time
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack, closing, contextmanager, nullcontext, suppress
+from contextlib import AbstractContextManager, ExitStack, closing, contextmanager, nullcontext, suppress
 from datetime import datetime
+from functools import partial
 from importlib.metadata import version
-from typing import Literal
+from typing import Literal, TypeVar
 from urllib.parse import urlsplit
 
 import httpx
@@ -16,19 +17,21 @@ import psycopg
 from veribrief.core import config
 from veribrief.core.models import utcnow
 from veribrief.ingestion.fetcher import SafeFetcher
-from veribrief.storage.base import Repository
+from veribrief.storage.base import Repository, RepositorySession
 from veribrief.storage.memory import MemoryRepository
 from veribrief.storage.postgres import SupabasePostgresRepository, connection_endpoint
 from veribrief.storage.sqlite import SQLiteRepository
 
 from .auth import AuthenticatedUser, auth_issuer
 from .dto import CorpusStats, ServerKeysStatus, StorageBackend, StorageDeployment, StorageStatus, TableCounts
-from .errors import WorkbenchError
+from .errors import SHARE_NOT_FOUND, WorkbenchError
 from .refresh import refresh_corpus
 from .workbench import Workbench
 
 # Leave time for TTL cleanup and the response within Vercel's 60-second function limit.
 _CRON_BUDGET_S = 45.0
+_Storage = TypeVar("_Storage", bound=Repository)
+_STORAGE_ERRORS = (OSError, psycopg.Error, sqlite3.Error)
 
 
 def dev_mode() -> bool:
@@ -56,6 +59,24 @@ def _postgres_session(
 
 
 @contextmanager
+def _storage(factory: Callable[[], AbstractContextManager[_Storage]]) -> Iterator[_Storage]:
+    body_error = None
+    try:
+        with factory() as repository:
+            try:
+                yield repository
+            except ValueError as error:
+                body_error = error
+                raise
+    except ValueError as error:
+        if error is body_error:
+            raise
+        raise WorkbenchError("storage_unavailable") from None
+    except _STORAGE_ERRORS:
+        raise WorkbenchError("storage_unavailable") from None
+
+
+@contextmanager
 def brief_session(
     *,
     user: AuthenticatedUser | None = None,
@@ -66,32 +87,25 @@ def brief_session(
     dev = dev_mode()
     url = os.environ.get("DATABASE_URL")
     scope: Literal["user", "reader"] | None = None
-    try:
-        with ExitStack() as stack:
-            try:
-                if url:
-                    scope = "user" if user is not None else "reader"
-                    storage = _postgres_session(url, scope=scope, clock=clock, user=user)
-                elif user is not None:
-                    raise WorkbenchError("storage_unavailable")
-                else:
-                    storage = _dev_repository(clock) if dev else nullcontext(MemoryRepository(clock=clock))
-                repository = stack.enter_context(storage)
-            except ValueError:
-                raise WorkbenchError("storage_unavailable") from None
-            yield Workbench(
-                repository,
-                repository_scope=scope,
-                anonymous_dev_store=annotation_store if scope == "reader" and dev else None,
-                dev_mode=dev,
-                deployed=True,
-                fetcher_factory=fetcher_factory,
-                provider_transport=provider_transport,
-                clock=clock,
-                run_timeout_s=float(os.environ.get("VERIBRIEF_RUN_TIMEOUT_S", "55")),
-            )
-    except (OSError, psycopg.Error, sqlite3.Error):
-        raise WorkbenchError("storage_unavailable") from None
+    factory: RepositorySession | None = None
+    if url:
+        scope = "user" if user is not None else "reader"
+        factory = partial(_storage, partial(_postgres_session, url, scope=scope, clock=clock, user=user))
+    elif user is not None:
+        raise WorkbenchError("storage_unavailable")
+    elif dev:
+        factory = partial(_storage, partial(_dev_repository, clock))
+    yield Workbench(
+        repository_session=factory,
+        repository_scope=scope,
+        anonymous_dev_store=annotation_store if scope == "reader" and dev else None,
+        dev_mode=dev,
+        deployed=True,
+        fetcher_factory=fetcher_factory,
+        provider_transport=provider_transport,
+        clock=clock,
+        run_timeout_s=float(os.environ.get("VERIBRIEF_RUN_TIMEOUT_S", "55")),
+    )
 
 
 @contextmanager
@@ -99,11 +113,22 @@ def account_session(user: AuthenticatedUser) -> Iterator[SupabasePostgresReposit
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise WorkbenchError("storage_unavailable")
-    try:
-        with _postgres_session(url, scope="user", user=user, clock=utcnow) as repository:
-            yield repository
-    except psycopg.Error:
-        raise WorkbenchError("storage_unavailable") from None
+    with _storage(lambda: _postgres_session(url, scope="user", user=user, clock=utcnow)) as repository:
+        yield repository
+
+
+@contextmanager
+def share_session() -> Iterator[Repository]:
+    url = os.environ.get("DATABASE_URL")
+    storage: RepositorySession
+    if url:
+        storage = partial(_postgres_session, url, scope="reader", clock=utcnow)
+    elif dev_mode():
+        storage = _dev_repository
+    else:
+        raise WorkbenchError("not_found", message=SHARE_NOT_FOUND)
+    with _storage(storage) as repository:
+        yield repository
 
 
 def refresh_shared_corpus() -> dict:

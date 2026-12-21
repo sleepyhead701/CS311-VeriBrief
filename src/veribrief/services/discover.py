@@ -1,6 +1,6 @@
 """Stored article selection and local scoring for Discover, Retrieve and verification."""
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from datetime import datetime, timedelta
 from math import ceil
 
@@ -14,7 +14,7 @@ from veribrief.rag.retrieval import (
     matched_keywords,
 )
 from veribrief.rag.synonyms import matched_cluster_names
-from veribrief.storage.base import Repository
+from veribrief.storage.base import SAVED_LIMIT, Repository
 
 from .dto import DiscoverCard, DiscoverParams, DiscoverResponse, DiscoverTopic, ProfileInput, RetrieveRequest
 from .errors import ValidationError, WorkbenchError
@@ -86,6 +86,13 @@ def _eligible_articles(
         sources = {source.id: source for source in repository.list_sources()}
     except Exception:
         raise WorkbenchError("storage_unavailable") from None
+    return _filter_articles(articles, profile, sources, now=now, cutoff=cutoff, topic=topic), sources
+
+
+def _filter_articles(
+    articles: Iterable[Article], profile: Profile, sources: dict[str, Source],
+    *, now: datetime, cutoff: datetime, topic: DiscoverTopic = "for_you",
+) -> list[Article]:
     profile = _normalize_source_ids(profile, sources.values())
     # Stored paste and upload rows also need to pass the source allow-list.
     source_ids = set(profile.filters.source_ids)
@@ -96,14 +103,25 @@ def _eligible_articles(
         and (topic != "arxiv" or (article.source_id in sources and sources[article.source_id].kind == "arxiv"))
         and (not source_ids or article.source_id in source_ids)
         and allowed_for_profile(article, profile)
-    ], sources
+    ]
 
 
 def load_selected_articles(
-    repository: Repository, profile: Profile, article_ids: Sequence[str], *, now: datetime, as_of: datetime, days: int,
+    repository: Repository, profile: Profile, article_ids: Sequence[str],
+    *, now: datetime, as_of: datetime, days: int, signed_in: bool = False,
 ) -> tuple[list[Article], int]:
-    articles, _ = _eligible_articles(repository, profile, now=as_of, cutoff=now - timedelta(days=90))
+    cutoff = now - timedelta(days=90)
+    articles, sources = _eligible_articles(repository, profile, now=as_of, cutoff=cutoff)
     by_id = {article.id: article for article in articles}
+    missing = set(article_ids) - by_id.keys()
+    if missing and signed_in:
+        try:
+            saved = repository.saved_articles(SAVED_LIMIT)
+        except Exception:
+            raise WorkbenchError("storage_unavailable") from None
+        candidates = (entry.article for entry in saved if entry.article.id in missing)
+        for article in _filter_articles(candidates, profile, sources, now=as_of, cutoff=cutoff):
+            by_id[article.id] = article
     if any(article_id not in by_id or not is_safe_article_url(by_id[article_id].url) for article_id in article_ids):
         raise WorkbenchError("invalid_request", message=UNAVAILABLE_ARTICLES)
     selected = [by_id[article_id] for article_id in article_ids]

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol, runtime_checkable
@@ -57,6 +58,25 @@ class SourceQuota:
             self.check_activation(rows, key)
 
 
+SAVED_LIMIT = 500
+
+
+class SavedEntry(Record):
+    article: Article
+    saved_at: datetime
+    expired: bool
+
+
+class ShareRecord(Record):
+    token: str
+    run_id: str
+    created_at: datetime
+
+
+class SavedLimitReached(ValueError):
+    """The save would exceed the per-owner saved-article limit."""
+
+
 @runtime_checkable
 class Repository(Protocol):
     """Persistence contract. Each instance is bound to one owner."""
@@ -85,6 +105,17 @@ class Repository(Protocol):
     def list_feedback(self, run_id: str) -> list[Feedback]: ...
 
     def get_run(self, run_id: str) -> DigestRun | None: ...
+    def saved_articles(self, limit: int = 500) -> list[SavedEntry]: ...
+    def save_article(self, article_id: str, *, limit: int = 500) -> tuple[SavedEntry, bool]: ...
+    def unsave_article(self, article_id: str) -> bool: ...
+
+    def get_share(self, run_id: str) -> ShareRecord | None: ...
+    def list_runs_with_share(
+        self, limit: int, cursor: tuple[datetime, str] | None = None, *, workspace: RunWorkspace | None = None
+    ) -> list[tuple[DigestRun, str | None]]: ...
+    def create_share(self, run_id: str, token: str, payload: dict) -> tuple[ShareRecord, bool]: ...
+    def delete_share(self, run_id: str) -> bool: ...
+    def shared_payload(self, token: str) -> dict | None: ...
     def list_runs(
         self, limit: int, cursor: tuple[datetime, str] | None = None, *, workspace: RunWorkspace | None = None
     ) -> list[DigestRun]: ...
@@ -92,3 +123,6 @@ class Repository(Protocol):
         self, group_by: Literal["prompt_version", "pipeline_version"], start: datetime, end: datetime, *,
         workspace: RunWorkspace | None = None,
     ) -> list[dict]: ...
+
+
+RepositorySession = Callable[[], AbstractContextManager[Repository]]

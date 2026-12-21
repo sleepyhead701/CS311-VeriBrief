@@ -104,7 +104,7 @@ def export_json(result: BriefResult) -> dict:
     """``BriefResult`` dict with only published claims and no trace."""
     if not result.verified:
         raise WorkbenchError("export_unverified")
-    data = result.model_dump(mode="json", exclude={"trace"})
+    data = result.model_dump(mode="json", exclude={"trace", "share_path"})
     for item in data["items"]:
         item["claims"] = [claim for claim in item["claims"] if claim.get("published")]
         item["contradicted_claims"] = []

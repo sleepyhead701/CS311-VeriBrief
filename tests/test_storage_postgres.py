@@ -623,12 +623,98 @@ def test_history_keyset_and_metrics_are_in_sql(connection):
         assert repo.list_runs(3, (NOW, "last-run")) == []
         assert repo.adlc_metrics("prompt_version", NOW, NOW + HOUR) == []
     [(sql, params)] = connection.transactions[0]
+    sql = sql.replace("runs.", "")
     assert "(created_at, run_id) < (%s, %s)" in sql
     assert "order by created_at desc, run_id desc limit %s" in sql
     assert params[-3:] == (NOW, "last-run", 3)
     [(sql, params)] = connection.transactions[1]
     assert "count(*)" in sql and "avg(duration_ms)" in sql and "group by" in sql
     assert NOW in params and NOW + HOUR in params
+
+
+def test_saved_sql_locks_owner_before_checking_quota(connection, monkeypatch):
+    candidate = article("candidate")
+    row = (
+        "uid", candidate.id, candidate.url, candidate.title, candidate.source,
+        candidate.published_at, candidate.fetched_at, candidate.content, candidate.content_kind,
+        False, "web", False, {},
+    )
+    monkeypatch.setattr(connection, "fetchone", iter([None, row, (499,), (NOW,)]).__next__)
+    with SupabasePostgresRepository.connect(DSN, scope="user", owner_id=OWNER_A, jwt_claims=CLAIMS, clock=clock) as repo:
+        entry, created = repo.save_article(candidate.id)
+        assert created and entry.article == candidate and entry.saved_at == NOW and not entry.expired
+        assert repo.unsave_article(candidate.id)
+        assert repo.saved_articles() == []
+    save, unsave, list_saved = connection.transactions
+    assert save[0] == ("set transaction isolation level read committed", None)
+    assert save[1][0] == "set local role authenticated"
+    assert save[3] == (
+        "select pg_advisory_xact_lock(hashtextextended('account-saved:' || %s, 0))", (str(OWNER_A),),
+    )
+    existing_sql, candidate_sql, count_sql, collection_sql, insert_sql = [statement for statement, _ in save[4:]]
+    assert "c.name = 'saved'" in existing_sql and "a.article_id = %s" in existing_sql
+    assert "a.owner_id is null or a.owner_id = %s" in candidate_sql
+    assert "not a.is_demo" in candidate_sql and "expires_at <= %s and not is_pinned" in candidate_sql
+    assert count_sql.startswith("select count(*) from public.collection_articles")
+    assert "on conflict (owner_id, name) do nothing" in collection_sql
+    assert "on conflict do nothing returning added_at" in insert_sql
+    assert "delete from public.collection_articles" in unsave[-1][0]
+    assert "a.owner_id is null, ca.added_at desc" in list_saved[-1][0]
+    for statements in connection.transactions:
+        assert all(sql.count("%s") == len(params or ()) for sql, params in statements)
+
+
+def test_share_sql_is_owner_bound_and_reads_conflict_in_same_transaction(connection, monkeypatch):
+    connection.rowcount = 0
+    monkeypatch.setattr(connection, "fetchone", lambda: ("original-token", NOW))
+    run = digest("run-id", status="completed", workspace="user")
+    with SupabasePostgresRepository.connect(DSN, scope="user", owner_id=OWNER_A, jwt_claims=CLAIMS, clock=clock) as repo:
+        share, created = repo.create_share(run.run_id, "other-token", {"version": 1})
+        assert not created and share.token == "original-token"
+        assert repo.get_share(run.run_id) == share
+        monkeypatch.setattr(connection, "fetchall", lambda: [(run.model_dump(mode="json"), share.token)])
+        assert repo.list_runs_with_share(3, (NOW, "cursor"), workspace="user") == [(run, share.token)]
+        assert not repo.delete_share(run.run_id)
+    write, read_share, list_runs, delete = connection.transactions
+    assert write[0] == ("set transaction isolation level read committed", None)
+    insert_sql, params = write[-2]
+    assert "where exists (select 1 from public.runs where run_id = %s and owner_id = %s)" in insert_sql
+    assert insert_sql.endswith("on conflict (run_id) do nothing")
+    assert params[-2:] == (run.run_id, str(OWNER_A)) and params[3].obj == {"version": 1}
+    assert write[-1] == read_share[-1] == (
+        "select token, created_at from public.shared_runs where owner_id = %s and run_id = %s",
+        (str(OWNER_A), run.run_id),
+    )
+    sql, params = list_runs[-1]
+    assert "left join public.shared_runs s on s.run_id = runs.run_id and s.owner_id = runs.owner_id" in sql
+    assert len(list_runs) == 3 and params[-4:] == (NOW, "cursor", "user", 3)
+    assert delete[-1] == (
+        "delete from public.shared_runs where owner_id = %s and run_id = %s", (str(OWNER_A), run.run_id),
+    )
+
+
+@pytest.mark.parametrize("scope", ["reader", "cron"])
+def test_share_read_uses_token_only_under_reader_role(connection, monkeypatch, scope):
+    payload = {"version": 1, "run_mode": "local", "run": {}}
+    monkeypatch.setattr(connection, "fetchone", lambda: (payload,))
+    with SupabasePostgresRepository.connect(DSN, scope=scope, clock=clock) as repo:
+        for method, args in (
+            (repo.saved_articles, ()), (repo.save_article, ("article",)), (repo.unsave_article, ("article",)),
+            (repo.get_share, ("run",)), (repo.create_share, ("run", "token", {})), (repo.delete_share, ("run",)),
+            (repo.list_runs_with_share, (2,)),
+        ):
+            with pytest.raises(PermissionError):
+                method(*args)
+        assert connection.transactions == []
+        if scope == "cron":
+            with pytest.raises(PermissionError):
+                repo.shared_payload("token")
+            return
+        assert repo.shared_payload("token") == payload
+    assert connection.transactions == [[
+        ("set local role veribrief_reader", None),
+        ("select payload from public.shared_runs where token = %s", ("token",)),
+    ]]
 
 
 def test_adlc_query_preserves_user_scope_and_decodes_aggregates(connection, monkeypatch):

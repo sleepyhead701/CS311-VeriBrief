@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from math import ceil
@@ -23,7 +24,7 @@ from veribrief.core.models import (
     Source,
     utcnow,
 )
-from veribrief.core.text import canonical_url
+from veribrief.core.text import canonical_url, is_safe_article_url
 from veribrief.storage._common import (
     _ARTICLE_ID_CONFLICT,
     _SOURCE_ID_CONFLICT,
@@ -41,7 +42,7 @@ from veribrief.storage._common import (
     _run_metrics,
     public_snapshot,
 )
-from veribrief.storage.base import SourceCoverage, SourceQuota
+from veribrief.storage.base import SavedEntry, SavedLimitReached, ShareRecord, SourceCoverage, SourceQuota
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,8 @@ class MemoryRepository:
         self._crawl: dict[tuple[Owner, str], CrawlEntry] = {}
         self._runs: dict[str, _RunRow] = {}
         self._feedback: dict[str, list[Feedback]] = {}
+        self._saved: dict[str, dict[tuple[Owner, OriginKey], datetime]] = {}
+        self._shares: dict[str, tuple[ShareRecord, dict]] = {}
 
         seeds: dict[Owner, list[Article]] = defaultdict(list)
         for article in articles:
@@ -177,12 +180,13 @@ class MemoryRepository:
 
     def purge_expired(self, now: datetime) -> int:
         with self._lock:
+            saved = {key for collection in self._saved.values() for key in collection}
             expired_articles = [
                 (owner, key)
                 for owner, rows in self._articles.items()
                 if self._owner_id is None or owner == self._owner_id
                 for key, row in rows.items()
-                if row.expired(now)
+                if row.expired(now) and (owner, key) not in saved
             ]
             expired_crawl = [
                 key
@@ -288,16 +292,124 @@ class MemoryRepository:
             row = self._runs.get(run_id)
             return row.run.model_copy(deep=True) if row is not None else None
 
+    def _account_owner(self) -> str:
+        if self._owner_id is None:
+            raise PermissionError("An owner-bound repository is required")
+        return self._owner_id
+
+    def _saved_rows(self, saver: str):
+        for (owner, key), saved_at in self._saved.get(saver, {}).items():
+            yield owner, key, self._articles[owner][key], saved_at
+
+    @staticmethod
+    def _saved_entry(row: _ArticleRow, saved_at: datetime, now: datetime) -> SavedEntry:
+        return SavedEntry(article=row.article.model_copy(deep=True), saved_at=saved_at, expired=row.expired(now))
+
+    def saved_articles(self, limit: int = 500) -> list[SavedEntry]:
+        owner = self._account_owner()
+        with self._lock:
+            now = self._clock()
+            rows = sorted(self._saved_rows(owner), key=lambda saved: saved[0] is None)
+            entries: dict[str, SavedEntry] = {}
+            for _, _, row, saved_at in rows:
+                if row.article.id not in entries:
+                    entries[row.article.id] = self._saved_entry(row, saved_at, now)
+        ordered = sorted(entries.values(), key=lambda entry: (-entry.saved_at.timestamp(), entry.article.id))
+        return [entry for entry in ordered if is_safe_article_url(entry.article.url)][:max(0, limit)]
+
+    def save_article(self, article_id: str, *, limit: int = 500) -> tuple[SavedEntry, bool]:
+        owner = self._account_owner()
+        with self._lock:
+            now = self._clock()
+            rows = sorted(self._saved_rows(owner), key=lambda saved: saved[0] is None)
+            for _, _, row, saved_at in rows:
+                if row.article.id == article_id:
+                    return self._saved_entry(row, saved_at, now), False
+            for article_owner in (owner, None):
+                for key, row in self._articles.get(article_owner, {}).items():
+                    article = row.article
+                    if (article.id != article_id or article.is_demo or article.content_kind == "demo"
+                            or article.published_at > now or row.expired(now)):
+                        continue
+                    if not is_safe_article_url(article.url):
+                        raise LookupError("Article is unavailable")
+                    if len(rows) >= limit:
+                        raise SavedLimitReached
+                    self._saved.setdefault(owner, {})[article_owner, key] = now
+                    return self._saved_entry(row, now, now), True
+            raise LookupError("Article is unavailable")
+
+    def unsave_article(self, article_id: str) -> bool:
+        owner = self._account_owner()
+        with self._lock:
+            keys = [(o, key) for o, key, row, _ in self._saved_rows(owner) if row.article.id == article_id]
+            for key in keys:
+                del self._saved[owner][key]
+            return bool(keys)
+
     def list_runs(
         self, limit: int, cursor: tuple[datetime, str] | None = None, *, workspace: RunWorkspace | None = None
     ) -> list[DigestRun]:
         with self._lock:
-            runs = sorted((row.run for row in self._runs.values()), key=_run_key, reverse=True)
+            return [run.model_copy(deep=True) for run in self._run_page(limit, cursor, workspace)]
+
+    def _run_page(
+        self, limit: int, cursor: tuple[datetime, str] | None, workspace: RunWorkspace | None,
+    ) -> list[DigestRun]:
+        runs = sorted((row.run for row in self._runs.values()), key=_run_key, reverse=True)
         page = [
             run for run in runs
             if (workspace is None or run.workspace == workspace) and (cursor is None or _run_key(run) < cursor)
         ][: max(0, limit)]
-        return [run.model_copy(deep=True) for run in page]
+        return page
+
+    def list_runs_with_share(
+        self, limit: int, cursor: tuple[datetime, str] | None = None, *, workspace: RunWorkspace | None = None
+    ) -> list[tuple[DigestRun, str | None]]:
+        self._account_owner()
+        with self._lock:
+            shares = {record.run_id: token for token, (record, _) in self._shares.items()}
+            return [
+                (run.model_copy(deep=True), shares.get(run.run_id))
+                for run in self._run_page(limit, cursor, workspace)
+            ]
+
+    def _get_share(self, run_id: str) -> ShareRecord | None:
+        return next((record for record, _ in self._shares.values() if record.run_id == run_id), None)
+
+    def get_share(self, run_id: str) -> ShareRecord | None:
+        self._account_owner()
+        with self._lock:
+            share = self._get_share(run_id)
+            return share.model_copy() if share is not None else None
+
+    def create_share(self, run_id: str, token: str, payload: dict) -> tuple[ShareRecord, bool]:
+        self._account_owner()
+        with self._lock:
+            if run_id not in self._runs:
+                raise LookupError("Run is unavailable")
+            existing = self._get_share(run_id)
+            if existing is not None:
+                return existing.model_copy(), False
+            if token in self._shares:
+                raise ValueError("Share tokens must be unique")
+            record = ShareRecord(run_id=run_id, token=token, created_at=self._clock())
+            self._shares[token] = (record, deepcopy(payload))
+            return record.model_copy(), True
+
+    def delete_share(self, run_id: str) -> bool:
+        self._account_owner()
+        with self._lock:
+            share = self._get_share(run_id)
+            if share is None:
+                return False
+            del self._shares[share.token]
+            return True
+
+    def shared_payload(self, token: str) -> dict | None:
+        with self._lock:
+            share = self._shares.get(token)
+            return deepcopy(share[1]) if share is not None else None
 
     def adlc_metrics(
         self, group_by: Literal["prompt_version", "pipeline_version"], start: datetime, end: datetime, *,

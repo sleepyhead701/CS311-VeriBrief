@@ -6,7 +6,7 @@ import re
 import time
 from asyncio import CancelledError
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager, ExitStack, closing
+from contextlib import ExitStack, closing, nullcontext
 from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Any, Literal
@@ -25,7 +25,7 @@ from veribrief.rag.decisions import DecisionEngine
 from veribrief.rag.pipeline import NODE_NAMES, PROMPT_VERSION, Pipeline, resolve_backend
 from veribrief.rag.providers import ProviderError, ProviderSession
 from veribrief.rag.retrieval import allowed_for_profile
-from veribrief.storage.base import Repository
+from veribrief.storage.base import Repository, RepositorySession
 from veribrief.storage.memory import MemoryRepository
 
 from ._ingest import (
@@ -37,7 +37,7 @@ from ._ingest import (
     prepare_local_inputs,
     read_brief_corpus,
 )
-from ._result import brief_result, publish, result_from_published
+from ._result import brief_result, history_run_mode, publish, result_from_published
 from ._sse import SSEBridge, SSEEvent, SSEStream, elapsed_ms, error_events, stream_sse
 from .discover import discover, load_selected_articles, retrieve_candidates
 from .dto import (
@@ -50,7 +50,6 @@ from .dto import (
     RetrieveHit,
     RetrieveRequest,
     RetrieveResponse,
-    RunMode,
     SourceView,
     WebInput,
 )
@@ -133,8 +132,9 @@ class Workbench:
         self,
         repository: Repository | None = None,
         *,
+        repository_session: RepositorySession | None = None,
         repository_scope: Literal["reader", "user"] | None = None,
-        anonymous_dev_store: Callable[[], AbstractContextManager[Repository]] | None = None,
+        anonymous_dev_store: RepositorySession | None = None,
         dev_mode: bool = False,
         deployed: bool = False,
         fetcher_factory: Callable[[], SafeFetcher] = SafeFetcher,
@@ -145,7 +145,12 @@ class Workbench:
     ):
         if run_timeout_s <= 0 or keepalive_s <= 0:
             raise ValueError("Run timeout and keepalive interval must be positive")
-        self.repository = repository if repository is not None else MemoryRepository(clock=clock)
+        if repository_session is None:
+            repository = repository if repository is not None else MemoryRepository(clock=clock)
+            self._session: RepositorySession = lambda: nullcontext(repository)
+        else:
+            self._session = repository_session
+        self.repository = repository
         self.repository_scope = repository_scope
         self.anonymous_dev_store = anonymous_dev_store
         self.dev_mode = dev_mode
@@ -211,7 +216,8 @@ class Workbench:
         return {"ok": True, "provider_host": host, "model": model, "model_listed": listed, "latency_ms": latency}
 
     def discover(self, params: DiscoverParams) -> DiscoverResponse:
-        return discover(self.repository, params, now=self.clock(), signed_in=self.repository_scope == "user")
+        with self._session() as repository:
+            return discover(repository, params, now=self.clock(), signed_in=self.repository_scope == "user")
 
     def retrieve(self, request: RetrieveRequest, headers: Mapping[str, str]) -> RetrieveResponse:
         credentials = self.credentials_from_headers(headers)
@@ -220,9 +226,10 @@ class Workbench:
         if not credentials.has_llm:
             credentials, fallbacks = _server_credentials(BriefOptions(), settings)
         redact = _redactor(credentials, *settings[1].values())
-        profile, candidates, cards = retrieve_candidates(
-            self.repository, request, now=self.clock(), signed_in=self.repository_scope == "user",
-        )
+        with self._session() as repository:
+            profile, candidates, cards = retrieve_candidates(
+                repository, request, now=self.clock(), signed_in=self.repository_scope == "user",
+            )
         reranked = credentials.has_llm and bool(candidates)
         local_scores = {card.article_id: card.score for card in cards}
         ranks = {}
@@ -291,49 +298,51 @@ class Workbench:
             credentials, fallbacks = _server_credentials(request.options)
         options = request.options.to_run_options(now)
         profile = request.profile.to_profile()
-        selected = []
-        if request.article_ids:
-            as_of = min(now, options.as_of or now)
-            selected, days = load_selected_articles(
-                self.repository, profile, request.article_ids, now=now, as_of=as_of, days=options.days,
+        with self._session() as repository:
+            selected = []
+            if request.article_ids:
+                as_of = min(now, options.as_of or now)
+                selected, days = load_selected_articles(
+                    repository, profile, request.article_ids, now=now, as_of=as_of, days=options.days,
+                    signed_in=self.repository_scope == "user",
+                )
+                top_k = options.top_k
+                if "top_k" not in supplied:
+                    top_k = max(5, len(selected)) if request.inputs else len(selected)
+                options = options.model_copy(update={"as_of": as_of, "days": days, "top_k": top_k})
+            require_models(options, deployed=self.deployed)
+            try:
+                mode, backend, verifier = resolve_backend(options, credentials)
+            except ValueError:
+                raise WorkbenchError("option_unavailable") from None
+            articles, warnings = prepare_local_inputs(request, uploads, now)
+            # Local inputs are already normalized; an empty result is a pre-stream error.
+            # Web fetches happen during ingest, so their failures still stream warnings first.
+            if not articles and not web_inputs and not selected:
+                raise WorkbenchError("no_articles")
+            host = httpx.URL(credentials.llm_base_url).raw_host.decode("ascii") if credentials.has_llm else None
+            redact = _redactor(credentials, *fallbacks)
+            run_id = "run_" + uuid4().hex[:16]
+            if redact(run_id) != run_id:
+                raise WorkbenchError("internal_error")
+            run = DigestRun(
+                run_id=run_id,
+                created_at=now,
+                profile=profile,
+                options=options,
+                workspace="dev" if dev_run else "user",
+                mode=mode,
+                backend=backend,
+                verification_backend=verifier,
+                prompt_version=PROMPT_VERSION,
+                pipeline_version=version("veribrief"),
+                llm_provider_host=host if host and ":" not in host else None,
+                llm_model=credentials.llm_model if credentials.has_llm else None,
             )
-            top_k = options.top_k
-            if "top_k" not in supplied:
-                top_k = max(5, len(selected)) if request.inputs else len(selected)
-            options = options.model_copy(update={"as_of": as_of, "days": days, "top_k": top_k})
-        require_models(options, deployed=self.deployed)
-        try:
-            mode, backend, verifier = resolve_backend(options, credentials)
-        except ValueError:
-            raise WorkbenchError("option_unavailable") from None
-        articles, warnings = prepare_local_inputs(request, uploads, now)
-        # Local inputs are already normalized; an empty result is a pre-stream error.
-        # Web fetches happen during ingest, so their failures still stream warnings first.
-        if not articles and not web_inputs and not selected:
-            raise WorkbenchError("no_articles")
-        host = httpx.URL(credentials.llm_base_url).raw_host.decode("ascii") if credentials.has_llm else None
-        redact = _redactor(credentials, *fallbacks)
-        run_id = "run_" + uuid4().hex[:16]
-        if redact(run_id) != run_id:
-            raise WorkbenchError("internal_error")
-        run = DigestRun(
-            run_id=run_id,
-            created_at=now,
-            profile=profile,
-            options=options,
-            workspace="dev" if dev_run else "user",
-            mode=mode,
-            backend=backend,
-            verification_backend=verifier,
-            prompt_version=PROMPT_VERSION,
-            pipeline_version=version("veribrief"),
-            llm_provider_host=host if host and ":" not in host else None,
-            llm_model=credentials.llm_model if credentials.has_llm else None,
-        )
-        if selected and not web_inputs:
-            corpus = BriefCorpus([], {})
-        else:
-            corpus = self._read_corpus(run, web_inputs, on_demand=bool(selected))
+            if selected and not web_inputs:
+                corpus = BriefCorpus([], {})
+            else:
+                corpus = self._read_corpus(repository, run, web_inputs, on_demand=bool(selected))
         fallback = run.model_copy(deep=True)
 
         def work(bridge: SSEBridge, started: float) -> None:
@@ -353,19 +362,16 @@ class Workbench:
                 snapshot.metrics = snapshot.metrics | {"duration_ms": elapsed_ms(started)}
             if snapshot is None:
                 raise WorkbenchError("internal_error")
-            if dev_store is None:
-                self.repository.save_run(snapshot)
-            else:
-                with dev_store() as repository:
-                    repository.save_run(snapshot)
+            with (dev_store or self._session)() as repository:
+                repository.save_run(snapshot)
 
         return stream_sse(run.run_id, self.clock, self.run_timeout_s, self.keepalive_s, work, save)
 
     def _read_corpus(
-        self, run: DigestRun, web_inputs: Sequence[WebInput], *, on_demand: bool = False,
+        self, repository: Repository, run: DigestRun, web_inputs: Sequence[WebInput], *, on_demand: bool = False,
     ) -> BriefCorpus:
         try:
-            return read_brief_corpus(self.repository, run, web_inputs, shared_presets=self.repository_scope is not None)
+            return read_brief_corpus(repository, run, web_inputs, shared_presets=self.repository_scope is not None)
         except Exception:
             if on_demand or self.repository_scope is not None:
                 raise WorkbenchError("storage_unavailable") from None
@@ -373,13 +379,12 @@ class Workbench:
 
     def brief_result(self, run: DigestRun, articles: Sequence[Article] | None = None) -> BriefResult:
         """Build the same projection for a completed run loaded from storage."""
-        mode: RunMode = "byok" if run.llm_provider_host or run.mode == "live" else "local"
-        return brief_result(
-            run,
-            self.repository.articles(run.options.dataset) if articles is None else articles,
-            run_mode=mode,
-            allow_expired=articles is None,
-        )
+        mode = history_run_mode(run)
+        if articles is not None:
+            return brief_result(run, articles, run_mode=mode)
+        with self._session() as repository:
+            stored = repository.articles(run.options.dataset)
+        return brief_result(run, stored, run_mode=mode, allow_expired=True)
 
     def _work(
         self,
