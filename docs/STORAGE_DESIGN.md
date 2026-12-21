@@ -1,7 +1,7 @@
 # VeriBrief — Storage Design
 
 > **Status:** Phase 1 spec (P1-04, fixed in P1-05a). **Companions:** `docs/ARCHITECTURE.md` (layering),
-> `docs/API_CONTRACT.md` (HTTP/SSE). **Schema:** `supabase/migrations/0001_init.sql` (PostgreSQL 15 / Supabase).
+> `docs/API_CONTRACT.md` (HTTP/SSE). **Schema:** `supabase/migrations/0001_init.sql` (PostgreSQL 15 / Supabase), Phase 9 `0004_public_shares.sql` (§9).
 
 The storage layer lives in `src/veribrief/storage/`. It depends only on `veribrief.core` plus adapter-scoped
 drivers (`sqlite3`, `psycopg`). The `Repository` Protocol lives **only** in `src/veribrief/storage/base.py`
@@ -172,6 +172,72 @@ and `veribrief.core`, so the import adds no driver or cycle. Concrete adapters s
 | `SQLiteRepository` | Phase 2 | stdlib `sqlite3`, file under `data_directory()` | Same column set as §4 minus RLS; `dataset` computed in Python; JSON as `TEXT`. Local CLI and Wave 1 dev annotations. |
 | `SupabasePostgresRepository` | Phase 2 | `psycopg` v3 (sync), `psycopg[binary]>=3.2,<4` | Sync to match the sync `Pipeline`. `psycopg[binary]` bundles libpq (~3–4 MB), far inside Vercel's `< 250 MB`. No SQLAlchemy, no `psycopg_pool` (the Supabase pooler pools). Add as a `postgres` optional extra included in the Vercel requirements. |
 
+### 1.6 Phase 9 additions: saved articles and share links
+
+```python
+# src/veribrief/storage/base.py (additions)
+class SavedEntry(Record):
+    article: Article          # full row, content included (needed to verify it); the API drops content
+    saved_at: datetime        # collection_articles.added_at
+    expired: bool             # _expired(expires_at, is_pinned, clock())
+
+
+class ShareRecord(Record):
+    token: str
+    run_id: str
+    created_at: datetime
+
+
+class SavedLimitReached(ValueError):
+    """The save would exceed the per-owner saved-article limit."""
+
+
+class Repository(Protocol):
+    ...
+    # --- saved articles ("Xem sau"); owner-bound, scope user ---
+    def saved_articles(self, limit: int = 500) -> list[SavedEntry]: ...
+    def save_article(self, article_id: str, *, limit: int = 500) -> tuple[SavedEntry, bool]: ...
+    def unsave_article(self, article_id: str) -> bool: ...
+
+    # --- share links; owner-bound except shared_payload ---
+    def get_share(self, run_id: str) -> ShareRecord | None: ...
+    def create_share(self, run_id: str, token: str, payload: dict) -> tuple[ShareRecord, bool]: ...
+    def delete_share(self, run_id: str) -> bool: ...
+    def shared_payload(self, token: str) -> dict | None: ...
+```
+
+Semantics (all keyed by the public `Article.id` / `run_id`; `article_uid` never leaves storage):
+
+| Method | Rule |
+|---|---|
+| `saved_articles(limit)` | The bound owner's entries in collection `saved`, `saved_at desc, article_id asc`, at most `limit`. No expiry filter; `expired` is computed. If two saved rows share one `article_id` (shared row and own row), the owned row wins, as in `articles()`. |
+| `save_article(article_id, limit=)` | One write transaction. (1) An existing saved entry for `article_id` → return `(entry, False)`, even if expired. (2) Pick the visible row by `article_id`, owned before shared, that is live (`not is_demo`, `content_kind <> 'demo'`), `published_at <= now` and not expired; none → `LookupError`. (3) Count the owner's saved rows; `>= limit` → `SavedLimitReached`. (4) `insert into collections (id, owner_id, name, created_at) ... on conflict (owner_id, name) do nothing`, read its `id`, insert the join row with `added_at = now` (`on conflict do nothing`). Return `(entry, True)`. URL safety is checked by the service. |
+| `unsave_article(article_id)` | Delete every join row in the owner's `saved` collection whose article has that `article_id`; return whether one was deleted. The collection row is kept. |
+| `get_share(run_id)` | The bound owner's link for `run_id`, else `None`. |
+| `create_share(run_id, token, payload)` | Insert only if the bound owner has `run_id` (`insert ... select ... where exists (select 1 from runs where run_id = ? and <owned>)`, as `add_feedback` does), `on conflict (run_id) do nothing`. Inserted → `(record, True)`; otherwise read the owner's existing row → `(record, False)`; no run and no row → `LookupError`. The service has already checked shareability. |
+| `delete_share(run_id)` | Delete the owner's row; return whether one existed. |
+| `shared_payload(token)` | Payload of the row with that token regardless of owner, else `None`. Allowed in Postgres scope `reader` (`_transaction(reader_allowed=True)`); the only share method that is. |
+
+All other new methods raise `PermissionError` on an instance with `owner_id = None` (system scope) and, in Postgres,
+in scope `reader` or `cron` (`_transaction` already enforces reader; cron never calls them). Postgres serializes
+`save_article` per owner with `pg_advisory_xact_lock(hashtextextended('account-saved:' || owner, 0))` under
+`read committed`, exactly like `_source_write`; SQLite's `begin immediate` and Memory's lock already serialize.
+
+**Parity:**
+
+| Behaviour | `MemoryRepository` | `SQLiteRepository` | `SupabasePostgresRepository` |
+|---|---|---|---|
+| Storage of saved entries | `_saved: dict[Owner, dict[tuple[Owner, OriginKey], datetime]]` (saver → article row key → `saved_at`) | `collections` + `collection_articles` (already in `_SCHEMA`) | same tables, RLS scope `user` |
+| Lazy `saved` collection | implicit | `insert ... on conflict (owner_id, name) do nothing` | same, under RLS |
+| Limit check | under `_lock` | inside `begin immediate` | advisory lock + `read committed` |
+| Purge skips saved rows | **new**: skip keys present in any saver's map | already (`delete_expired_articles`) | already |
+| Storage of shares | `_shares: dict[token, (run_id, payload, created_at)]` per instance; **lost on restart** (dev limitation) | new `shared_runs` table in `_SCHEMA` (same columns, `payload text` JSON, FK to `runs` with `on delete cascade`) | `public.shared_runs` (§9) |
+| `shared_payload` scope | any instance | any instance | `user` or `reader` |
+
+The SQL for saved and share methods lives once in `_sql.py` (SQLite placeholders, `main.` schema), translated for
+Postgres by `_postgres_sql` like every other query. The API reaches saved and share routes only through
+`account_session()` (Postgres); Memory and SQLite parity serves the shared adapter test-suite, the CLI and dev.
+
 ---
 
 ## 2. TTL / Retention
@@ -183,6 +249,12 @@ and `veribrief.core`, so the import adds no driver or cycle. Concrete adapters s
   Demo rows (`is_demo=True`) always get `expires_at = NULL` (DB check `articles_demo_no_expiry`).
 - `is_pinned` rows are never purged; SQL adapters also keep rows referenced by `collection_articles`. `is_pinned` is
   the typed `Article.is_pinned` field on upsert and is never cleared by a later upsert.
+- **Saved articles (Phase 9):** every adapter skips an article referenced by any saved entry of any owner.
+  Postgres and SQLite already do so through `delete_expired_articles()` (`not exists (select 1 from
+  collection_articles ...)`); `MemoryRepository.purge_expired` must add the same check against its saved map (§1.6).
+  A saved article past `expires_at` stays hidden from `articles()` (Discover, Retrieve, other users) but is returned
+  to its saver by `saved_articles()` with `expired = true`, and `load_selected_articles` accepts it for that saver
+  (`API_CONTRACT` §15.3). Unsaving makes it purgeable again on the next cron run.
 - Read-time: `articles()` hides `published_at > now` and expired non-pinned rows even before a purge runs.
   `Pipeline.load` additionally applies `options.as_of`.
 - Dataset isolation: `dataset` is derived from `is_demo` (`generated always ... stored` in Postgres). Reads always
@@ -233,7 +305,9 @@ erDiagram
     AUTH_USERS ||--o{ feedback : writes
     AUTH_USERS ||--o{ crawl_cache : owns
     AUTH_USERS ||--o{ collections : owns
+    AUTH_USERS ||--o{ shared_runs : "shares (Phase 9)"
     runs ||--o{ feedback : "annotated by"
+    runs ||--o| shared_runs : "published as (Phase 9)"
     collections ||--o{ collection_articles : contains
     articles ||--o{ collection_articles : "saved in"
 
@@ -321,9 +395,19 @@ erDiagram
     collection_articles {
         uuid collection_id PK, FK
         uuid article_uid PK, FK
-        timestamptz added_at
+        timestamptz added_at "SavedEntry.saved_at"
+    }
+    shared_runs {
+        text token PK "32 URL-safe chars"
+        text run_id FK "UNIQUE, runs.run_id"
+        uuid owner_id FK "NOT NULL"
+        jsonb payload "scrubbed share projection"
+        timestamptz created_at "ShareRecord.created_at"
     }
 ```
+
+Phase 9: `collections` holds at most one row per owner in practice, `name = 'saved'` (the "Xem sau" list);
+`collection_articles.added_at` is the `saved_at` shown in `GET /api/me/saved`. `shared_runs` is §9.
 
 `runs` rules:
 - `payload` is `services.public_run(run).model_dump(mode="json")`. `public_run` strips `decisions` (raw writer/editor
@@ -357,8 +441,10 @@ erDiagram
 - `DATABASE_URL` = Supabase **Transaction Pooler** (`...pooler.supabase.com:6543`). Never the direct `:5432` URL on Vercel.
 - `psycopg.connect(DATABASE_URL, prepare_threshold=None, sslmode="require", connect_timeout=5)`.
   `prepare_threshold=None` disables server-side prepared statements, which PgBouncer transaction mode cannot keep.
-- One short-lived connection per serverless invocation: `SupabasePostgresRepository` is a context manager opened in
-  the request scope and closed in `finally`; no module-level connection, no client-side pool.
+- Short-lived connections only: `SupabasePostgresRepository` is a context manager closed in `finally`; no
+  module-level connection, no client-side pool. Most routes open one per request; since Phase 9 the brief stream
+  opens one to read before streaming and a second to save the terminal run, never holding one across LLM or network
+  calls (§10).
 - Each Repository method is one transaction (`with conn.transaction():`); `purge_expired` deletes articles + cache in one.
 - **Privilege model:**
   - **User-scoped (Wave 2, every user request):** inside each transaction run `set local role authenticated;` and
@@ -386,6 +472,15 @@ RLS is enabled on every table in the migration. Policies target role `authentica
 | `sources`, `articles` | `owner_id IS NULL OR owner_id = auth.uid()` (curated sources, demo + public corpus) | `owner_id = auth.uid()` only; shared rows are read-only to users |
 | `articles` (role `veribrief_reader`) | `owner_id IS NULL` | none |
 | `collection_articles` | parent collection owned by `auth.uid()` | same, and the article must be visible to the caller |
+| `shared_runs` (Phase 9) | `owner_id = auth.uid()` | insert: `owner_id = auth.uid()` and the run is the caller's; delete: `owner_id = auth.uid()`; no update |
+| `shared_runs` (role `veribrief_reader`) | all rows (the backend reads by token only) | none |
+
+**Phase 9 audit of saved-article RLS (`0001_init.sql`):** `collections_owner_all` limits collections to their owner.
+`collection_articles_owner_all` (`for all`) requires the parent collection to be the caller's in both `using` and
+`with check`, and its `with check` also requires the article to be shared (`owner_id IS NULL`) or the caller's, with the
+`articles` subquery itself under the caller's RLS. A user therefore can attach only a shared or own article, only to
+their own collection, and can neither see nor delete other users' join rows. No fix is needed in `0004`. Demo,
+expired and future-dated rows are still visible to RLS; the service rejects them (`API_CONTRACT` §15.2).
 
 Cron path: privileged connection (§5), RLS bypassed; writes shared rows and purges expired rows of all owners.
 
@@ -436,3 +531,89 @@ All tests: no network, no keys, only in-memory objects or `tmp_path`; fixed `clo
    by `fetched_at`, so a partial run gives sources that are still due priority on the next run.
 3. **JWT verification (Wave 2).** Supabase JWKS with an in-memory cache — issuer, audience, `kid` lookup and
    refresh-on-unknown-`kid` are specified in `docs/API_CONTRACT.md` §9.
+
+---
+
+## 9. `shared_runs` (Phase 9, migration `0004_public_shares.sql`)
+
+```sql
+create table if not exists public.shared_runs (
+    token      text primary key check (token ~ '^[A-Za-z0-9_-]{32}$'),
+    run_id     text not null unique references public.runs (run_id) on delete cascade,
+    owner_id   uuid not null references auth.users (id) on delete cascade,
+    payload    jsonb not null check (jsonb_typeof(payload) = 'object'),
+    created_at timestamptz not null default now()
+);
+-- + index shared_runs_owner_idx (owner_id); RLS enabled; revoke all from anon;
+--   grant select, insert, delete to authenticated; grant select to veribrief_reader.
+```
+
+- `run_id` is `text` because `runs.run_id` is `text primary key` (`0001_init.sql`). `unique` makes sharing idempotent
+  per run; deleting the run or the user deletes the link.
+- `token` is `secrets.token_urlsafe(24)`, stored in clear: it is a capability URL the owner may display again, and the
+  payload it unlocks is already the public projection. Revocation deletes the row; there is no update policy.
+- `payload` is `{"version": 1, "run_mode": ..., "run": <scrubbed DigestRun>}` (`API_CONTRACT` §16.1). Copying the run
+  instead of joining `runs` is what lets the anonymous role read a share without any new grant or policy on `runs`.
+- RLS: `authenticated` may select and delete rows with `owner_id = auth.uid()` and insert them only when the referenced
+  run is the caller's; `veribrief_reader` may select (the backend always filters by token). `anon` has nothing.
+- `veribrief_table_counts()` and `_COUNTED_TABLES` are unchanged; shares do not appear in the dev storage panel.
+
+---
+
+## 10. Connection lifecycle (Phase 9)
+
+### 10.1 Rule
+
+A request never holds a database session across an LLM call or any other network call (SafeFetcher, DNS guard,
+provider HTTP). `services.runtime.brief_session()` no longer opens a repository; it builds a `Workbench` with a
+**repository session factory**:
+
+```python
+RepositorySession = Callable[[], AbstractContextManager[Repository]]
+
+# runtime.brief_session(user=...) chooses the factory once per request:
+#   DATABASE_URL set     -> lambda: _storage(_postgres_session(url, scope="user" | "reader", clock=clock, user=user))
+#   dev, no DATABASE_URL -> lambda: _storage(_dev_repository(clock))           # one sqlite3 connection per session
+#   neither              -> memory = MemoryRepository(clock=clock); lambda: nullcontext(memory)  # shared by phases
+# _storage() maps ValueError, OSError, psycopg.Error and sqlite3.Error raised on open or inside the
+# block to WorkbenchError("storage_unavailable"); WorkbenchError from the block passes through unchanged.
+```
+
+`Workbench(repository=...)` keeps working (CLI, `accounts.get_personal_run`, tests): a plain repository becomes
+`lambda: nullcontext(repository)`. `signed_in` and `repository_scope` semantics are unchanged; a user without
+`DATABASE_URL` still gets `503 storage_unavailable` from `brief_session()` before any session.
+
+### 10.2 Repository inventory for `POST /api/briefs/stream`
+
+| # | Call site | Repository call(s) | Phase |
+|---|---|---|---|
+| 1 | `Workbench.stream_brief` → `discover.load_selected_articles` → `_eligible_articles` | `articles("live")`, `list_sources()`; Phase 9: `saved_articles()` when `repository_scope == "user"` and an ID is missing from the eligible set | 1 |
+| 2 | `Workbench.stream_brief` → `_read_corpus` → `_ingest.read_brief_corpus` | `articles(run.options.dataset)`, `list_sources()` | 1 |
+| 3 | `stream_sse` reader → `save(snapshot, cancelled=False)` on `completed` / `failed` terminal frames | `save_run(snapshot)` | 3 |
+| 4 | `stream_sse` `finally` → `save(snapshot, cancelled=True)` (disconnect, deadline) | `save_run(cancelled snapshot)` | 3 |
+| 5 | `save()` for a dev run of an anonymous caller in dev mode | `annotation_store()` → own SQLite session → `save_run` | 3 (own short session, unchanged) |
+| 6 | `rag.pipeline.Pipeline.stream` (pipeline.py: `store.save_run` at start and terminal) | private per-run `MemoryRepository` from `_sequence_store` | none (no DB) |
+| 7 | `Pipeline.load` (`store.upsert_articles`, `store.articles`) and the `history` node (`self.archive`) | same private `MemoryRepository` / in-memory list | none |
+| 8 | `Workbench._ingest` → `ingest_url` / `ingest_source` (SafeFetcher, LLM Crawl) | none: fetched pages are not persisted and the stream path does not use `crawl_cache` | none |
+
+Phase 1 opens one session immediately before row 1 (or row 2 when there are no `article_ids`) and closes it right after
+row 2 (or row 1 when the request has only `article_ids`). Between those rows `stream_brief` runs only CPU work
+(`require_models`, `resolve_backend`, `prepare_local_inputs`, building the `DigestRun`), which keeps today's error
+precedence; header validation and the deployed DNS check for `X-LLM-Base-URL` run before the session opens. Target:
+< 50 ms of DB time. Phase 3 opens one new session per `save()` call and closes it before the terminal frames are
+yielded. Result: 2 sessions for a signed-in run that saves, 1 for a reader-scope run (nothing is saved), and the
+in-memory default reuses its single `MemoryRepository` for both.
+
+Failure behaviour is unchanged: phase-1 failure → `503 storage_unavailable` before the first frame; phase-3 failure
+on a `completed`/`failed` terminal → the reader replaces the frames with `internal_error` + `done failed`; phase-3
+failure on a cancelled run → warning log only.
+
+### 10.3 Other routes
+
+| Route | Sessions |
+|---|---|
+| `POST /api/retrieve` | One session for `_resolve_profile` + `retrieve_candidates` (`list_profiles`, `articles("live")`, `list_sources`), closed before the rerank `ProviderSession` opens |
+| `GET /api/discover` | One session for `discover()`; no network call inside (unchanged in effect) |
+| `/api/me/*`, incl. saved and share owner routes | `account_session(user)`: one short session per request (unchanged) |
+| `GET /api/share/{token}` | One reader session: `shared_payload(token)` then `articles("live")` |
+| `GET /api/cron/refresh` | Unchanged: one cron session with `time_budget`; it does fetch inside the session by design (privileged batch job, own 45 s budget) |
