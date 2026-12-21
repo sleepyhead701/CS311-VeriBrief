@@ -100,19 +100,17 @@ export function useSavedArticles({
       const id = article.article_id;
       const { notify: toast, t: tr } = live.current;
       if (!signedIn) {
-        setGuestEntries((prev) => {
-          const exists = prev.some((entry) => entry.article_id === id);
-          if (!exists && prev.length >= GUEST_SAVED_LIMIT) {
-            toast(tr("saved.guestLimitReached"));
-            return prev;
-          }
-          const next = exists
-            ? prev.filter((entry) => entry.article_id !== id)
-            : [{ article_id: id, title: article.title, url: article.url, source: article.source,
-                saved_at: new Date().toISOString() }, ...prev];
-          writeGuestSaved(next);
-          return next;
-        });
+        const exists = guestEntries.some((entry) => entry.article_id === id);
+        if (!exists && guestEntries.length >= GUEST_SAVED_LIMIT) {
+          toast(tr("saved.guestLimitReached"));
+          return;
+        }
+        const next = exists
+          ? guestEntries.filter((entry) => entry.article_id !== id)
+          : [{ article_id: id, title: article.title, url: article.url, source: article.source,
+              saved_at: new Date().toISOString() }, ...guestEntries];
+        writeGuestSaved(next);
+        setGuestEntries(next);
         return;
       }
       if (pending.current.has(id)) return;
@@ -145,7 +143,7 @@ export function useSavedArticles({
         }
       })();
     },
-    [signedIn, serverIds, updateItems],
+    [signedIn, serverIds, guestEntries, updateItems],
   );
 
   const savedIds = useMemo<ReadonlySet<string>>(
