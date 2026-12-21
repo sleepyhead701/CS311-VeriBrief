@@ -3,9 +3,13 @@ import { useState } from "react";
 import type { RunSummary } from "../api/types.ts";
 import { DEFAULT_DISCOVER_PROFILE, DEFAULT_PROFILE_SELECTION, profileSelectionKey } from "../lib/discover.ts";
 import type { ProfileSelection } from "../lib/discover.ts";
+import { useI18n } from "../lib/i18n.ts";
+import type { MessageKey } from "../lib/i18n.ts";
+import { getUserDefaultEngineLabel } from "../lib/llmProviders.ts";
 import { formatDateTime, formatDurationMs } from "../lib/messages.ts";
 import type { ProfileDetails, SessionRunRecord, UserProfile } from "../lib/presets.ts";
 import { PROFILE_TOPIC_LENGTH, PROFILE_TOPIC_LIMIT, profileListIssue, profileRepairNotice } from "../lib/profileLimits.ts";
+import { ShareLinkControls } from "./ShareLinkControls.tsx";
 import { SlidingTabs } from "./SlidingTabs.tsx";
 
 type ProfileSubTab = "profiles" | "history";
@@ -28,6 +32,12 @@ interface ProfileHistoryViewProps {
   onRefreshRuns?: () => void;
   onLoadMoreRuns?: () => void;
   onRestoreServerRun?: (runId: string) => void;
+  shareControls?: {
+    warningAcknowledged: boolean;
+    onAcknowledgeWarning: () => void;
+    onCreateShare: (runId: string) => Promise<string | null>;
+    onRevokeShare: (runId: string) => Promise<boolean>;
+  };
   onSelectProfile: (selection: ProfileSelection) => void;
   onRepairProfile: (selection: ProfileSelection, trigger: HTMLElement) => void;
   onUpdateProfile: (selection: ProfileSelection, updater: (prev: ProfileDetails) => ProfileDetails) => Promise<boolean>;
@@ -35,11 +45,11 @@ interface ProfileHistoryViewProps {
   onNotify: (message: string) => void;
 }
 
-const RUN_STATUS_LABELS: Record<string, { label: string; badgeClass: string }> = {
-  completed: { label: "Hoàn tất", badgeClass: "meta-badge verified" },
-  running: { label: "Đang xử lý", badgeClass: "meta-badge ttl" },
-  cancelled: { label: "Đã hủy", badgeClass: "meta-badge warning" },
-  failed: { label: "Thất bại", badgeClass: "meta-badge contradicted" },
+const RUN_STATUS_LABELS: Record<string, { labelKey: MessageKey; badgeClass: string }> = {
+  completed: { labelKey: "history.status.completed", badgeClass: "meta-badge verified" },
+  running: { labelKey: "history.status.running", badgeClass: "meta-badge ttl" },
+  cancelled: { labelKey: "history.status.cancelled", badgeClass: "meta-badge warning" },
+  failed: { labelKey: "history.status.failed", badgeClass: "meta-badge contradicted" },
 };
 
 export function ProfileHistoryView({
@@ -60,12 +70,14 @@ export function ProfileHistoryView({
   onRefreshRuns,
   onLoadMoreRuns,
   onRestoreServerRun,
+  shareControls,
   onSelectProfile,
   onRepairProfile,
   onUpdateProfile,
   onRestoreHistoryRun,
   onNotify,
 }: ProfileHistoryViewProps) {
+  const { lang, t } = useI18n();
   const [subTab, setSubTab] = useState<ProfileSubTab>("profiles");
   const [interestInputs, setInterestInputs] = useState<Record<string, string>>({});
   const [excludeInputs, setExcludeInputs] = useState<Record<string, string>>({});
@@ -75,7 +87,7 @@ export function ProfileHistoryView({
     const val = (interestInputs[key] ?? "").trim();
     if (!val || !profileReady) return;
     if (Array.from(val).length > PROFILE_TOPIC_LENGTH) {
-      onNotify(`Chủ đề quan tâm không vượt quá ${PROFILE_TOPIC_LENGTH} ký tự.`);
+      onNotify(t("profile.topicTooLong", { limit: PROFILE_TOPIC_LENGTH }));
       return;
     }
     const accepted = await onUpdateProfile(selection, (prev) => {
@@ -84,7 +96,7 @@ export function ProfileHistoryView({
     });
     if (!accepted) return;
     setInterestInputs((prev) => ({ ...prev, [key]: "" }));
-    onNotify(`Đã thêm chủ đề “${val}” vào hồ sơ.`);
+    onNotify(t("profile.addedInterestToast", { val }));
   };
 
   const addExclude = async (selection: ProfileSelection) => {
@@ -92,7 +104,7 @@ export function ProfileHistoryView({
     const val = (excludeInputs[key] ?? "").trim();
     if (!val || !profileReady) return;
     if (Array.from(val).length > PROFILE_TOPIC_LENGTH) {
-      onNotify(`Từ khóa loại trừ không vượt quá ${PROFILE_TOPIC_LENGTH} ký tự.`);
+      onNotify(t("profile.excludeTooLong", { limit: PROFILE_TOPIC_LENGTH }));
       return;
     }
     const accepted = await onUpdateProfile(selection, (prev) => {
@@ -101,12 +113,13 @@ export function ProfileHistoryView({
     });
     if (!accepted) return;
     setExcludeInputs((prev) => ({ ...prev, [key]: "" }));
-    onNotify(`Đã thêm loại trừ “${val}” vào hồ sơ.`);
+    onNotify(t("profile.addedExcludeToast", { val }));
   };
 
-  const historyTabLabel = isSignedIn
-    ? `Lịch sử phiên (${serverRuns.length}${nextCursor ? "+" : ""})`
-    : `Lịch sử phiên (${history.length})`;
+  const historyTabLabel = t("profile.tabHistory", {
+    count: isSignedIn ? `${serverRuns.length}${nextCursor ? "+" : ""}` : history.length,
+  });
+  const allLabel = t("common.all");
   const activeKey = profileSelectionKey(activeSelection);
   const cards = [
     { profile: DEFAULT_DISCOVER_PROFILE, selection: DEFAULT_PROFILE_SELECTION },
@@ -117,16 +130,16 @@ export function ProfileHistoryView({
     <section
       className="view-section"
       data-testid="profile-history-view"
-      aria-label="Quản lý hồ sơ quan tâm và lịch sử phiên"
+      aria-label={t("profile.viewAria")}
     >
       <div className="digest-toolbar">
         <SlidingTabs<ProfileSubTab>
-          ariaLabel="Chuyển giữa Hồ sơ quan tâm và Lịch sử phiên"
+          ariaLabel={t("profile.subTabsAria")}
           testId="profile-sub-tabs"
           value={subTab}
           onChange={setSubTab}
           items={[
-            { id: "profiles", label: "Hồ sơ quan tâm", testId: "profile-tab-profiles" },
+            { id: "profiles", label: t("profile.tabProfiles"), testId: "profile-tab-profiles" },
             {
               id: "history",
               label: historyTabLabel,
@@ -143,7 +156,7 @@ export function ProfileHistoryView({
               ) : (
                 <Cloud size={13} aria-hidden="true" />
               )}
-              <span>{syncing ? "Đang đồng bộ tài khoản…" : "Đồng bộ tài khoản"}</span>
+              <span>{syncing ? t("profile.syncing") : t("profile.synced")}</span>
             </span>
             {subTab === "history" && onRefreshRuns && (
               <button
@@ -154,7 +167,7 @@ export function ProfileHistoryView({
                 onClick={onRefreshRuns}
               >
                 <RefreshCw size={14} aria-hidden="true" />
-                <span>Làm mới</span>
+                <span>{t("common.refresh")}</span>
               </button>
             )}
           </div>
@@ -165,12 +178,12 @@ export function ProfileHistoryView({
         <div role="alert" data-testid="profile-sync-error" className="status-banner error">
           <AlertCircle size={18} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
           <div style={{ flex: 1 }}>
-            <strong>Lỗi đồng bộ hồ sơ</strong>
+            <strong>{t("profile.syncErrorTitle")}</strong>
             <p style={{ margin: "2px 0 0" }}>{syncError}</p>
           </div>
           {onRetrySync && (
             <button type="button" className="btn btn-sm" onClick={onRetrySync}>
-              Thử lại
+              {t("common.retry")}
             </button>
           )}
         </div>
@@ -181,7 +194,7 @@ export function ProfileHistoryView({
           {cards.map(({ profile: prof, selection }) => {
             const key = profileSelectionKey(selection);
             const isActive = key === activeKey;
-            const issue = profileListIssue(prof);
+            const issue = profileListIssue(prof, lang);
             return (
               <article
                 key={key}
@@ -191,7 +204,7 @@ export function ProfileHistoryView({
                 <div className="article-meta-row">
                   <h2 className="source-doc-title">{prof.name}</h2>
                   {isActive ? (
-                    <span className="meta-badge verified">Đang kích hoạt</span>
+                    <span className="meta-badge verified">{t("profile.activeBadge")}</span>
                   ) : (
                     <button
                       type="button"
@@ -199,32 +212,32 @@ export function ProfileHistoryView({
                       disabled={!profileReady}
                       onClick={() => {
                         onSelectProfile(selection);
-                        onNotify(`Đã chuyển sang hồ sơ “${prof.name}”.`);
+                        onNotify(t("profile.switchedToast", { name: prof.name }));
                       }}
                     >
-                      Chọn hồ sơ này
+                      {t("profile.selectBtn")}
                     </button>
                   )}
                 </div>
 
-                <p className="feed-desc">{prof.desc || "Hồ sơ này chưa có mô tả."}</p>
+                <p className="feed-desc">{prof.desc || t("profile.noDesc")}</p>
 
                 {issue && (
                   <div className="status-banner error" role="status">
                     <div>
-                      <p>{profileRepairNotice(issue)}</p>
-                      <p className="wrap-anywhere">Mã nguồn đã lưu: {prof.filters?.source_ids.join(", ") || "Tất cả"}</p>
-                      <p className="wrap-anywhere">Ngôn ngữ đã lưu: {prof.filters?.languages.join(", ") || "Tất cả"}</p>
-                      <p className="wrap-anywhere">Loại nội dung đã lưu: {prof.filters?.content_kinds.join(", ") || "Tất cả"}</p>
+                      <p>{profileRepairNotice(issue, lang)}</p>
+                      <p className="wrap-anywhere">{t("profile.savedSourcesLabel", { value: prof.filters?.source_ids.join(", ") || allLabel })}</p>
+                      <p className="wrap-anywhere">{t("profile.savedLangsLabel", { value: prof.filters?.languages.join(", ") || allLabel })}</p>
+                      <p className="wrap-anywhere">{t("profile.savedContentKindsLabel", { value: prof.filters?.content_kinds.join(", ") || allLabel })}</p>
                       <button type="button" className="btn btn-sm" disabled={!profileReady}
                         onClick={(event) => onRepairProfile(selection, event.currentTarget)}>
-                        Chỉnh sửa bộ lọc
+                        {t("profile.repairBtn")}
                       </button>
                     </div>
                   </div>
                 )}
 
-                <div className="field-label">Từ khóa quan tâm ({prof.interests.length}/{PROFILE_TOPIC_LIMIT})</div>
+                <div className="field-label">{t("profile.interestsLabel", { count: prof.interests.length, limit: PROFILE_TOPIC_LIMIT })}</div>
                 <div className="source-tag-group">
                   {prof.interests.map((tag, index) => (
                     <span key={`${index}-${tag}`} className="topic-chip wrap-anywhere">
@@ -232,7 +245,7 @@ export function ProfileHistoryView({
                       <button
                         type="button"
                         className="topic-chip-remove"
-                        aria-label={`Gỡ chủ đề ${tag}`}
+                        aria-label={t("profile.removeInterestAria", { tag })}
                           disabled={!profileReady}
                         onClick={() =>
                           onUpdateProfile(selection, (prev) => ({
@@ -264,8 +277,8 @@ export function ProfileHistoryView({
                         addInterest(selection);
                       }
                     }}
-                    placeholder="Thêm chủ đề quan tâm (VD: FastAPI)..."
-                    aria-label={`Thêm chủ đề quan tâm cho ${prof.name}`}
+                    placeholder={t("profile.addInterestPlaceholder")}
+                    aria-label={t("profile.addInterestAria", { name: prof.name })}
                   />
                   <button
                     type="button"
@@ -273,11 +286,11 @@ export function ProfileHistoryView({
                     disabled={!profileReady}
                     onClick={() => addInterest(selection)}
                   >
-                    Thêm
+                    {t("common.add")}
                   </button>
                 </div>
 
-                <div className="field-label">Chủ đề loại trừ ({prof.excludes.length}/{PROFILE_TOPIC_LIMIT})</div>
+                <div className="field-label">{t("profile.excludesLabel", { count: prof.excludes.length, limit: PROFILE_TOPIC_LIMIT })}</div>
                 <div className="source-tag-group">
                   {prof.excludes.map((tag, index) => (
                     <span key={`${index}-${tag}`} className="topic-chip exclude wrap-anywhere">
@@ -285,7 +298,7 @@ export function ProfileHistoryView({
                       <button
                         type="button"
                         className="topic-chip-remove"
-                        aria-label={`Gỡ loại trừ ${tag}`}
+                        aria-label={t("profile.removeExcludeAria", { tag })}
                           disabled={!profileReady}
                         onClick={() =>
                           onUpdateProfile(selection, (prev) => ({
@@ -317,8 +330,8 @@ export function ProfileHistoryView({
                         addExclude(selection);
                       }
                     }}
-                    placeholder="Thêm từ khóa loại trừ..."
-                    aria-label={`Thêm từ khóa loại trừ cho ${prof.name}`}
+                    placeholder={t("profile.addExcludePlaceholder")}
+                    aria-label={t("profile.addExcludeAria", { name: prof.name })}
                   />
                   <button
                     type="button"
@@ -326,7 +339,7 @@ export function ProfileHistoryView({
                     disabled={!profileReady}
                     onClick={() => addExclude(selection)}
                   >
-                    Thêm loại trừ
+                    {t("profile.addExcludeBtn")}
                   </button>
                 </div>
               </article>
@@ -339,12 +352,12 @@ export function ProfileHistoryView({
             <div role="alert" data-testid="server-history-error" className="status-banner error">
               <AlertCircle size={18} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
               <div style={{ flex: 1 }}>
-                <strong>Không thể tải lịch sử phiên</strong>
+                <strong>{t("history.loadErrorTitle")}</strong>
                 <p style={{ margin: "2px 0 0" }}>{runsError}</p>
               </div>
               {onRefreshRuns && (
                 <button type="button" className="btn btn-sm" onClick={onRefreshRuns}>
-                  Thử lại
+                  {t("common.retry")}
                 </button>
               )}
             </div>
@@ -355,7 +368,7 @@ export function ProfileHistoryView({
               <div className="source-tag-group">
                 <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 <span className="feed-desc" style={{ margin: 0 }}>
-                  Đang tải lịch sử bản tin đã lưu từ tài khoản…
+                  {t("history.loadingRuns")}
                 </span>
               </div>
             </div>
@@ -364,22 +377,19 @@ export function ProfileHistoryView({
               <div className="source-tag-group">
                 <span className="meta-badge verified">
                   <Cloud size={13} aria-hidden="true" />
-                  <span>Lưu trên tài khoản của bạn</span>
+                  <span>{t("history.savedOnAccountBadge")}</span>
                 </span>
               </div>
-              <h2 className="article-headline">Chưa có bản tin nào được lưu</h2>
-              <p className="feed-desc">
-                Mỗi lần tổng hợp bản tin hoàn tất khi đang đăng nhập sẽ tự động được lưu theo tài
-                khoản để bạn mở lại đối chiếu câu nguồn hoặc xuất Markdown/JSON bất cứ lúc nào.
-              </p>
+              <h2 className="article-headline">{t("history.emptyServerTitle")}</h2>
+              <p className="feed-desc">{t("history.emptyServerDesc")}</p>
             </div>
           ) : (
             <>
               {serverRuns.map((run) => {
-                const statusMeta = RUN_STATUS_LABELS[run.status] ?? {
-                  label: run.status,
-                  badgeClass: "meta-badge",
-                };
+                const known = RUN_STATUS_LABELS[run.status];
+                const statusMeta = known
+                  ? { label: t(known.labelKey), badgeClass: known.badgeClass }
+                  : { label: run.status, badgeClass: "meta-badge" };
                 const isRestoring = restoringRunId === run.run_id;
                 return (
                   <article
@@ -390,7 +400,7 @@ export function ProfileHistoryView({
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="source-tag-group" style={{ marginBottom: "4px" }}>
                         <span className={statusMeta.badgeClass}>{statusMeta.label}</span>
-                        <span className="feed-domain">{formatDateTime(run.created_at)}</span>
+                        <span className="feed-domain">{formatDateTime(run.created_at, lang)}</span>
                       </div>
                       <div
                         className="wrap-anywhere"
@@ -405,9 +415,21 @@ export function ProfileHistoryView({
                         {run.run_id}
                       </div>
                       <div className="feed-desc">
-                        {run.supported_count} nhận định đã xác minh · {run.contradicted_count} mâu
-                        thuẫn bị chặn
+                        {t("history.claimCounts", {
+                          supported: run.supported_count,
+                          contradicted: run.contradicted_count,
+                        })}
                       </div>
+                      {run.status === "completed" && shareControls && (
+                        <div className="history-share-row">
+                          <ShareLinkControls
+                            {...shareControls}
+                            runId={run.run_id}
+                            sharePath={run.share_path}
+                            onNotify={onNotify}
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {run.status === "completed" && onRestoreServerRun && (
@@ -427,7 +449,7 @@ export function ProfileHistoryView({
                         ) : (
                           <RotateCcw size={14} aria-hidden="true" />
                         )}
-                        <span>{isRestoring ? "Đang mở…" : "Mở lại bản tin"}</span>
+                        <span>{isRestoring ? t("history.openingRun") : t("history.restoreRun")}</span>
                       </button>
                     )}
                   </article>
@@ -450,7 +472,7 @@ export function ProfileHistoryView({
                         aria-hidden="true"
                       />
                     ) : null}
-                    <span>{loadingMoreRuns ? "Đang tải thêm…" : "Tải thêm phiên cũ hơn"}</span>
+                    <span>{loadingMoreRuns ? t("history.loadingMore") : t("history.loadMore")}</span>
                   </button>
                 </div>
               )}
@@ -464,15 +486,11 @@ export function ProfileHistoryView({
               <div className="source-tag-group">
                 <span className="meta-badge">
                   <Clock size={13} aria-hidden="true" />
-                  <span>Chỉ lưu trong RAM của tab hiện tại</span>
+                  <span>{t("history.ramOnlyBadge")}</span>
                 </span>
               </div>
-              <h2 className="article-headline">Chưa có bản tin nào trong lịch sử phiên</h2>
-              <p className="feed-desc">
-                Mỗi lần tổng hợp bản tin hoàn tất sẽ được lưu tạm tại đây để bạn mở lại đối chiếu
-                nhanh trong phiên làm việc hiện tại (chỉ lưu trong RAM, không ghi vào bộ nhớ trình
-                duyệt hay cookie).
-              </p>
+              <h2 className="article-headline">{t("history.emptySessionTitle")}</h2>
+              <p className="feed-desc">{t("history.emptySessionDesc")}</p>
             </div>
           ) : (
             history.map((record) => (
@@ -483,8 +501,8 @@ export function ProfileHistoryView({
               >
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="feed-domain">
-                    {formatDateTime(record.createdAt)} · {record.days} ngày ·{" "}
-                    {record.engineLabel || (record.runMode === "byok" ? "BYOK" : "AI Máy chủ (Mặc định)")} ·{" "}
+                    {formatDateTime(record.createdAt, lang)} · {t("history.sessionDays", { days: record.days })} ·{" "}
+                    {record.engineLabel || (record.runMode === "byok" ? "BYOK" : getUserDefaultEngineLabel(lang))} ·{" "}
                     {formatDurationMs(record.durationMs)}
                   </div>
                   <div
@@ -494,8 +512,11 @@ export function ProfileHistoryView({
                     {record.profileName} ({record.runId})
                   </div>
                   <div className="feed-desc">
-                    {record.itemCount} bài nguồn · {record.supportedCount} nhận định đã xác minh ·{" "}
-                    {record.contradictedCount} mâu thuẫn bị chặn
+                    {t("history.sessionCounts", {
+                      items: record.itemCount,
+                      supported: record.supportedCount,
+                      contradicted: record.contradictedCount,
+                    })}
                   </div>
                 </div>
                 <button
@@ -505,7 +526,7 @@ export function ProfileHistoryView({
                   onClick={() => onRestoreHistoryRun(record)}
                 >
                   <RotateCcw size={14} aria-hidden="true" />
-                  <span>Mở lại bản tin</span>
+                  <span>{t("history.restoreRun")}</span>
                 </button>
               </article>
             ))

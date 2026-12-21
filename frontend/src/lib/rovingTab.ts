@@ -34,7 +34,10 @@ export function handleRovingTabKeyDown(
   }
   event.preventDefault();
   onSelectIndex(nextIndex);
-  const tablist = event.currentTarget.closest('[role="tablist"]');
-  const tabs = tablist?.querySelectorAll<HTMLElement>('[role="tab"]');
-  tabs?.[nextIndex]?.focus();
+  const isRadio = event.currentTarget.getAttribute("role") === "radio";
+  const groupSelector = isRadio ? '[role="radiogroup"]' : '[role="tablist"]';
+  const itemSelector = isRadio ? '[role="radio"]' : '[role="tab"]';
+  const container = event.currentTarget.closest(groupSelector);
+  const items = container?.querySelectorAll<HTMLElement>(itemSelector);
+  items?.[nextIndex]?.focus();
 }

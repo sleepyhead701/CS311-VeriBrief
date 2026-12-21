@@ -358,7 +358,12 @@ for (const theme of ["light", "dark"] as const) {
       expect(await hasValueAttribute()).toBe(false);
       expect(await page.content()).not.toContain(marker);
       expect(page.url()).not.toContain(marker);
-      expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+      // Phase 9 allow-list (R15): only these keys may ever exist, and none may hold the key.
+      const stored = await page.evaluate(() => ({ local: Object.entries(localStorage), session: sessionStorage.length }));
+      expect(stored.session).toBe(0);
+      expect(stored.local.filter(([name]) => !["veribrief-theme", "veribrief-lang", "veribrief-guest-saved"].includes(name)
+        && !/^sb-[a-z0-9-]+-auth-token(-code-verifier)?$/.test(name))).toEqual([]);
+      expect(JSON.stringify(stored.local)).not.toContain(marker);
       expect(await context.cookies()).toEqual([]);
       await page.getByTestId("byok-clear-btn").click();
       await expect(key).toHaveCount(0);

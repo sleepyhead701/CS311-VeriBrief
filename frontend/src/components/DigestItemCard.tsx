@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { ClaimView, DigestItemView, Evidence, OriginType } from "../api/types.ts";
-import { ORIGIN_LABELS, formatDateTime } from "../lib/messages.ts";
+import { useI18n } from "../lib/i18n.ts";
+import { ORIGIN_LABEL_KEYS, formatDateTime } from "../lib/messages.ts";
 import { safeHttpUrl } from "../lib/urls.ts";
 import { SafeHighlight } from "./SafeHighlight.tsx";
 
@@ -59,10 +60,10 @@ function CitationPill({
   active: boolean;
   onClick: () => void;
 }) {
-  const label =
-    kind === "contradicted"
-      ? `[#${evidence.sentence_id}] Đối chiếu câu mâu thuẫn`
-      : `[#${evidence.sentence_id}] Xem câu gốc`;
+  const { t } = useI18n();
+  const label = t(kind === "contradicted" ? "workbench.citeContradicted" : "workbench.citeSupported", {
+    id: evidence.sentence_id,
+  });
 
   return (
     <button
@@ -86,6 +87,7 @@ export function DigestItemCard({
   activeCitation,
   onSelectCitation,
 }: DigestItemCardProps) {
+  const { lang, t } = useI18n();
   const [showContradicted, setShowContradicted] = useState(false);
 
   const externalHref = safeHttpUrl(item.url);
@@ -111,23 +113,23 @@ export function DigestItemCard({
         <div className="source-tag-group">
           <span className="meta-badge">
             <OriginIcon origin={originType} />
-            <span>{item.source || ORIGIN_LABELS[originType]}</span>
+            <span>{item.source || t(ORIGIN_LABEL_KEYS[originType])}</span>
           </span>
 
           {verifiedRun ? (
             <span className="meta-badge verified">
-              {publishedClaims.length} nhận định xác minh
+              {t("workbench.verifiedClaimsCount", { count: publishedClaims.length })}
             </span>
           ) : (
-            <span className="meta-badge warning">Chưa kiểm chứng</span>
+            <span className="meta-badge warning">{t("workbench.unverifiedBadge")}</span>
           )}
 
           {item.match_tier === "filter_fill" && (
-            <span className="meta-badge warning">Mở rộng từ bộ lọc</span>
+            <span className="meta-badge warning">{t("workbench.filterFillBadge")}</span>
           )}
         </div>
 
-        <span className="meta-badge ttl">{formatDateTime(item.published_at)}</span>
+        <span className="meta-badge ttl">{formatDateTime(item.published_at, lang)}</span>
       </div>
 
       {/* Headline */}
@@ -150,7 +152,7 @@ export function DigestItemCard({
           </a>
         ) : (
           <span className="feed-domain">
-            Nguồn nội bộ: {item.source || ORIGIN_LABELS[originType]}
+            {t("workbench.internalSourcePrefix", { source: item.source || t(ORIGIN_LABEL_KEYS[originType]) })}
           </span>
         )}
       </div>
@@ -160,9 +162,9 @@ export function DigestItemCard({
         <div
           className="matched-clusters-row"
           data-testid={`matched-clusters-${item.id}`}
-          aria-label="Cụm chủ đề khớp"
+          aria-label={t("workbench.matchedClustersAria")}
         >
-          <span className="field-label">Cụm chủ đề:</span>
+          <span className="field-label">{t("workbench.matchedClustersLabel")}</span>
           <div className="source-tag-group">
             {matchedClusters.map((cluster, idx) => (
               <span
@@ -180,7 +182,7 @@ export function DigestItemCard({
       {/* Bối cảnh thay đổi (what_changed / background) */}
       {hasContextChange && (
         <div className="what-changed" data-testid={`what-changed-${item.id}`}>
-          <div className="what-changed-label">Bối cảnh thay đổi</div>
+          <div className="what-changed-label">{t("workbench.whatChangedLabel")}</div>
           {item.what_changed.trim().length > 0 && (
             <p className="what-changed-text">
               <SafeHighlight text={item.what_changed} keywords={item.matched_keywords} />
@@ -201,7 +203,7 @@ export function DigestItemCard({
       {/* Vietnamese translation if provided */}
       {item.translation.trim().length > 0 && (
         <div className="translation-box" data-testid={`translation-${item.id}`}>
-          <div className="translation-label">Bản dịch tiếng Việt</div>
+          <div className="translation-label">{t("workbench.translationLabel")}</div>
           <p className="claim-text">
             <SafeHighlight text={item.translation} keywords={item.matched_keywords} />
           </p>
@@ -213,7 +215,7 @@ export function DigestItemCard({
         {publishedClaims.length === 0 ? (
           <div className="claim-item">
             <p className="claim-text" style={{ color: "var(--ink-secondary)" }}>
-              Đã giữ lại — chưa có nhận định nào khớp đủ bằng chứng từ câu nguồn.
+              {t("workbench.withheldClaims")}
             </p>
           </div>
         ) : (
@@ -236,12 +238,12 @@ export function DigestItemCard({
                   {claim.published && claim.verdict === "supported" ? (
                     <span className="verdict-pill">
                       <CheckCircle2 size={14} aria-hidden="true" />
-                      <span>Khớp nguyên văn nguồn gốc</span>
+                      <span>{t("workbench.exactMatchVerdict")}</span>
                     </span>
                   ) : (
                     <span className="verdict-pill unverified">
                       <ShieldAlert size={14} aria-hidden="true" />
-                      <span>Chưa xuất bản ({claim.verdict})</span>
+                      <span>{t("workbench.unpublishedVerdict", { verdict: claim.verdict })}</span>
                     </span>
                   )}
 
@@ -293,7 +295,7 @@ export function DigestItemCard({
             onClick={() => setShowContradicted((prev) => !prev)}
           >
             <span>
-              Thông tin mâu thuẫn đã chặn ({item.contradicted_claims.length})
+              {t("workbench.contradictedToggle", { count: item.contradicted_claims.length })}
             </span>
             <ChevronDown size={16} className="contra-chevron" aria-hidden="true" />
           </button>
@@ -306,7 +308,7 @@ export function DigestItemCard({
                   data-testid={`claim-${claim.id}`}
                   className="contra-item"
                 >
-                  <p className="contra-draft">Bản nháp bị chặn: “{claim.text}”</p>
+                  <p className="contra-draft">{t("workbench.blockedDraftPrefix", { text: claim.text })}</p>
                   {claim.reason && <p className="contra-reason">{claim.reason}</p>}
 
                   {claim.evidence.map((ev) => {
@@ -323,7 +325,7 @@ export function DigestItemCard({
                         <blockquote className="contra-quote">“{ev.quote}”</blockquote>
                         <div className="claim-foot">
                           <span className="feed-domain">
-                            Mâu thuẫn với nguồn gốc · Không xuất bản
+                            {t("workbench.contradictedMeta")}
                           </span>
                           <CitationPill
                             claim={claim}

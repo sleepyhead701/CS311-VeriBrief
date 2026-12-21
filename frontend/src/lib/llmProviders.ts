@@ -1,11 +1,20 @@
 import type { ByokConfig, Health, HealthLlm, ServerLlmProvider } from "../api/types.ts";
+import { translate } from "./i18n.ts";
+import type { Lang } from "./i18n.ts";
 import type { DevOptionsDraft } from "./requestBuilder.ts";
 
 export const MODEL_ID_RE = /^[A-Za-z0-9._:/-]{1,100}$/;
 
-export const USER_DEFAULT_ENGINE_LABEL = "AI Máy chủ (Mặc định)";
-export const SERVER_AI_UNAVAILABLE_MESSAGE =
-  "AI máy chủ chưa được cấu hình. Vui lòng liên hệ quản trị viên để thiết lập nhà cung cấp AI cho máy chủ trước khi tổng hợp bản tin.";
+export const USER_DEFAULT_ENGINE_LABEL = translate("vi", "engine.userDefault");
+export const SERVER_AI_UNAVAILABLE_MESSAGE = translate("vi", "engine.serverUnavailable");
+
+export function getUserDefaultEngineLabel(lang: Lang = "vi"): string {
+  return translate(lang, "engine.userDefault");
+}
+
+export function getServerAiUnavailableMessage(lang: Lang = "vi"): string {
+  return translate(lang, "engine.serverUnavailable");
+}
 
 export const PROVIDER_LABELS: Record<ServerLlmProvider, string> = {
   gemini: "Gemini",

@@ -1,12 +1,22 @@
 import { CheckCircle2, Loader2, LogOut, Mail, ShieldCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
-import type { AuthUser, MagicLinkOutcome } from "../lib/supabaseAuth.ts";
+import { useI18n } from "../lib/i18n.ts";
+import type {
+  AuthUser,
+  MagicLinkOutcome,
+  OAuthErrorKey,
+  OAuthOutcome,
+  OAuthProvider,
+} from "../lib/supabaseAuth.ts";
 
 interface AuthModalProps {
   open: boolean;
   user: AuthUser | null;
+  oauthError?: OAuthErrorKey | null;
   onSendMagicLink: (email: string) => Promise<MagicLinkOutcome>;
+  onSignInWithOAuth?: (provider: OAuthProvider) => Promise<OAuthOutcome>;
+  onClearOAuthError?: () => void;
   onSignOut: () => Promise<void>;
   onClose: () => void;
   returnFocusRef: RefObject<HTMLElement | null>;
@@ -18,22 +28,48 @@ const FOCUSABLE_SELECTOR =
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function GoogleGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M21 12.2A9 9 0 1 1 18.4 5.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M21 12.2H13" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MicrosoftGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <rect x="3" y="3" width="8" height="8" rx="1" />
+      <rect x="13" y="3" width="8" height="8" rx="1" />
+      <rect x="3" y="13" width="8" height="8" rx="1" />
+      <rect x="13" y="13" width="8" height="8" rx="1" />
+    </svg>
+  );
+}
+
 export function AuthModal({
   open,
   user,
+  oauthError = null,
   onSendMagicLink,
+  onSignInWithOAuth,
+  onClearOAuthError,
   onSignOut,
   onClose,
   returnFocusRef,
   fallbackFocusRef,
 }: AuthModalProps) {
+  const { t } = useI18n();
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [oauthPending, setOAuthPending] = useState<OAuthProvider | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentToEmail, setSentToEmail] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const googleBtnRef = useRef<HTMLButtonElement>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
 
@@ -41,6 +77,7 @@ export function AuthModal({
     if (open) {
       setError(null);
       setSubmitting(false);
+      setOAuthPending(null);
       setSigningOut(false);
       if (user) {
         setSentToEmail(null);
@@ -56,10 +93,17 @@ export function AuthModal({
         }
       }
       if (!user) {
-        requestAnimationFrame(() => emailInputRef.current?.focus());
+        requestAnimationFrame(() => {
+          if (googleBtnRef.current) {
+            googleBtnRef.current.focus();
+          } else {
+            emailInputRef.current?.focus();
+          }
+        });
       }
     } else if (wasOpenRef.current) {
       setError(null);
+      setOAuthPending(null);
       setSentToEmail(null);
       const opener = returnFocusRef.current;
       const canFocusOpener =
@@ -84,12 +128,13 @@ export function AuthModal({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        onClearOAuthError?.();
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, onClearOAuthError]);
 
   useEffect(() => {
     if (open && !user && error) emailInputRef.current?.focus();
@@ -99,13 +144,34 @@ export function AuthModal({
     return null;
   }
 
+  const busy = submitting || oauthPending !== null;
+  const displayedError = error ?? (oauthError ? t(oauthError) : null);
+
+  const handleClose = () => {
+    onClearOAuthError?.();
+    onClose();
+  };
+
+  const handleOAuthClick = async (provider: OAuthProvider) => {
+    if (user || busy || !onSignInWithOAuth) return;
+    setError(null);
+    onClearOAuthError?.();
+    setOAuthPending(provider);
+    const outcome = await onSignInWithOAuth(provider);
+    if (!outcome.ok) {
+      setOAuthPending(null);
+      setError(outcome.message);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (user || submitting) return;
+    if (user || busy) return;
 
+    onClearOAuthError?.();
     const trimmed = email.trim();
     if (!EMAIL_RE.test(trimmed)) {
-      setError("Vui lòng nhập địa chỉ email hợp lệ.");
+      setError(t("auth.emailInvalid"));
       emailInputRef.current?.focus();
       return;
     }
@@ -128,7 +194,7 @@ export function AuthModal({
     setSigningOut(true);
     await onSignOut();
     setSigningOut(false);
-    onClose();
+    handleClose();
   };
 
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDialogElement>) => {
@@ -165,7 +231,7 @@ export function AuthModal({
       data-testid="auth-modal"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        handleClose();
       }}
       onClick={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -177,7 +243,7 @@ export function AuthModal({
           event.clientY < rect.top ||
           event.clientY > rect.bottom;
         if (clickedOutside) {
-          onClose();
+          handleClose();
         }
       }}
       onKeyDown={handleDialogKeyDown}
@@ -186,23 +252,21 @@ export function AuthModal({
         <div className="article-meta-row">
           <div>
             <h2 className="source-doc-title" id="auth-modal-title">
-              {user ? "Tài khoản VeriBrief" : "Đăng nhập bằng liên kết email"}
+              {user ? t("auth.modalTitleSignedIn") : t("auth.modalTitleSignedOut")}
             </h2>
             <p className="feed-desc">
-              {user
-                ? "Hồ sơ quan tâm, nguồn theo dõi và lịch sử phiên đang được đồng bộ với tài khoản của bạn."
-                : "Nhập email để nhận liên kết đăng nhập một lần — không cần mật khẩu."}
+              {user ? t("auth.modalDescSignedIn") : t("auth.modalDescSignedOut")}
             </p>
           </div>
           <button
             type="button"
             className="btn btn-sm btn-ghost"
             data-testid="auth-close-btn"
-            aria-label="Đóng hộp thoại tài khoản"
-            onClick={onClose}
+            aria-label={t("auth.closeAria")}
+            onClick={handleClose}
           >
             <X size={16} aria-hidden="true" />
-            <span>Đóng</span>
+            <span>{t("common.close")}</span>
           </button>
         </div>
 
@@ -212,20 +276,19 @@ export function AuthModal({
               <div className="source-tag-group">
                 <span className="meta-badge verified">
                   <ShieldCheck size={13} aria-hidden="true" />
-                  <span>Đang đăng nhập</span>
+                  <span>{t("auth.signedInBadge")}</span>
                 </span>
               </div>
               <div className="auth-account-email wrap-anywhere" data-testid="auth-user-email">
-                {user.email ?? "Tài khoản đã xác thực"}
+                {user.email ?? t("auth.verifiedAccountFallback")}
               </div>
               <p className="feed-desc" style={{ margin: 0 }}>
-                Các chỉnh sửa hồ sơ quan tâm, nguồn tin cá nhân và bản tin hoàn tất sẽ được lưu
-                riêng theo tài khoản trên máy chủ.
+                {t("auth.accountSyncNote")}
               </p>
             </div>
 
             <div className="article-meta-row">
-              <span className="feed-domain">Phiên đăng nhập tự động làm mới an toàn</span>
+              <span className="feed-domain">{t("auth.autoRefreshNote")}</span>
               <button
                 type="button"
                 className="btn btn-sm btn-danger"
@@ -238,12 +301,55 @@ export function AuthModal({
                 ) : (
                   <LogOut size={14} aria-hidden="true" />
                 )}
-                <span>{signingOut ? "Đang đăng xuất…" : "Đăng xuất"}</span>
+                <span>{signingOut ? t("auth.signingOut") : t("auth.signOut")}</span>
               </button>
             </div>
           </div>
         ) : (
           <div className="auth-form-stack">
+            {onSignInWithOAuth && (
+              <>
+                <div className="auth-oauth-stack">
+                  <button
+                    ref={googleBtnRef}
+                    type="button"
+                    className="btn auth-oauth-btn"
+                    data-testid="auth-oauth-google"
+                    aria-busy={oauthPending === "google"}
+                    disabled={busy}
+                    onClick={() => void handleOAuthClick("google")}
+                  >
+                    {oauthPending === "google" ? (
+                      <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    ) : (
+                      <GoogleGlyph />
+                    )}
+                    <span>{t("auth.oauth.google")}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn auth-oauth-btn"
+                    data-testid="auth-oauth-azure"
+                    aria-busy={oauthPending === "azure"}
+                    disabled={busy}
+                    onClick={() => void handleOAuthClick("azure")}
+                  >
+                    {oauthPending === "azure" ? (
+                      <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    ) : (
+                      <MicrosoftGlyph />
+                    )}
+                    <span>{t("auth.oauth.azure")}</span>
+                  </button>
+                </div>
+
+                <div className="auth-divider" aria-hidden="true">
+                  <span>{t("auth.oauth.divider")}</span>
+                </div>
+              </>
+            )}
+
             {sentToEmail ? (
               <div
                 className="probe-result ok"
@@ -254,23 +360,19 @@ export function AuthModal({
                 <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
                   <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
                   <div>
-                    <strong>Đã gửi liên kết đăng nhập</strong>
+                    <strong>{t("auth.sentTitle")}</strong>
                     <p style={{ margin: "4px 0 0" }}>
-                      Kiểm tra hộp thư <strong>{sentToEmail}</strong> (kể cả thư mục Spam) và mở
-                      liên kết để hoàn tất đăng nhập.
+                      {t("auth.sentBody", { email: sentToEmail })}
                     </p>
                   </div>
                 </div>
               </div>
             ) : (
-              <p className="auth-info-note">
-                Đăng nhập giúp lưu hồ sơ quan tâm, nguồn theo dõi cá nhân và lịch sử phiên tổng hợp.
-                Bạn vẫn có thể đóng hộp thoại này để dùng VeriBrief ở chế độ ẩn danh.
-              </p>
+              <p className="auth-info-note">{t("auth.guestInfoNote")}</p>
             )}
 
             <div className="dev-field">
-              <label htmlFor="auth-email-input">Địa chỉ email</label>
+              <label htmlFor="auth-email-input">{t("auth.emailLabel")}</label>
               <input
                 ref={emailInputRef}
                 id="auth-email-input"
@@ -283,29 +385,30 @@ export function AuthModal({
                   setEmail(event.target.value);
                   setError(null);
                   setSentToEmail(null);
+                  onClearOAuthError?.();
                 }}
                 autoComplete="email"
                 spellCheck={false}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? "auth-email-error" : undefined}
+                aria-invalid={Boolean(displayedError)}
+                aria-describedby={displayedError ? "auth-email-error" : undefined}
                 placeholder="ban@example.com"
-                disabled={submitting}
+                disabled={busy}
               />
             </div>
 
-            {error && (
+            {displayedError && (
               <p id="auth-email-error" role="alert" data-testid="auth-error" className="probe-result err">
-                {error}
+                {displayedError}
               </p>
             )}
 
             <div className="article-meta-row">
-              <span className="feed-domain">Chỉ dùng liên kết xác thực qua email</span>
+              <span className="feed-domain">{t("auth.magicLinkFooterNote")}</span>
               <button
                 type="submit"
                 className="btn btn-primary btn-sm"
                 data-testid="auth-submit-btn"
-                disabled={submitting}
+                disabled={busy}
               >
                 {submitting ? (
                   <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -314,10 +417,10 @@ export function AuthModal({
                 )}
                 <span>
                   {submitting
-                    ? "Đang gửi…"
+                    ? t("auth.sending")
                     : sentToEmail
-                      ? "Gửi lại liên kết"
-                      : "Gửi liên kết đăng nhập"}
+                      ? t("auth.resendLink")
+                      : t("auth.sendLink")}
                 </span>
               </button>
             </div>

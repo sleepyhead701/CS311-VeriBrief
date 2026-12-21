@@ -1,26 +1,25 @@
 import { AlertCircle, Compass, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { useI18n } from "../lib/i18n.ts";
 
 interface ZeroItemsStateProps {
   onAdjustFilters?: () => void;
 }
 
 export function ZeroItemsState({ onAdjustFilters }: ZeroItemsStateProps) {
+  const { t } = useI18n();
   return (
     <section
       className="editorial-surface article-card"
       data-testid="zero-items-state"
-      aria-label="Không có mục phù hợp"
+      aria-label={t("empty.zeroItemsAria")}
     >
-      <h2 className="article-headline">Không có bài viết nào phù hợp với bộ lọc hiện tại</h2>
-      <p className="feed-desc">
-        Các bài viết được chọn không thỏa mãn hồ sơ quan tâm, từ khóa loại trừ và bộ lọc hiện tại.
-        Bạn có thể điều chỉnh tùy chọn rồi kiểm chứng lại.
-      </p>
+      <h2 className="article-headline">{t("empty.zeroItemsTitle")}</h2>
+      <p className="feed-desc">{t("empty.zeroItemsDesc")}</p>
       {onAdjustFilters && (
         <div className="source-tag-group">
           <button type="button" className="btn btn-sm" onClick={onAdjustFilters}>
             <SlidersHorizontal size={14} aria-hidden="true" />
-            <span>Quay lại Khám phá</span>
+            <span>{t("detail.backToDiscover")}</span>
           </button>
         </div>
       )}
@@ -43,17 +42,20 @@ export function DiscoverEmptyState({
   onOpenPersonalize,
   onViewAllTopic,
 }: DiscoverEmptyStateProps) {
+  const { t } = useI18n();
   return (
     <section
       className="editorial-surface article-card"
       data-testid="discover-empty"
-      aria-label="Chưa có bài viết phù hợp"
+      aria-label={t("empty.discoverEmptyAria")}
     >
-      <h2 className="article-headline">Chưa có bài viết phù hợp trong mục này</h2>
+      <h2 className="article-headline">{t("empty.discoverEmptyTitle")}</h2>
       <p className="feed-desc" style={{ maxWidth: "66ch" }}>
-        Không tìm thấy bài viết nào trong mục “{topicLabel}” ({days} ngày qua
-        {excludedCount > 0 ? `, đang loại trừ ${excludedCount} chủ đề` : ""}). Bạn có thể mở rộng
-        bộ lọc hoặc xem toàn bộ bài viết mới nhất trong kho dữ liệu.
+        {t("empty.discoverEmptyDesc", {
+          topic: topicLabel,
+          days,
+          excluded: excludedCount > 0 ? t("empty.discoverEmptyExcluded", { count: excludedCount }) : "",
+        })}
       </p>
       <div className="source-tag-group">
         <button
@@ -63,7 +65,7 @@ export function DiscoverEmptyState({
           onClick={onOpenPersonalize}
         >
           <SlidersHorizontal size={14} aria-hidden="true" />
-          <span>Mở bộ lọc Tùy chỉnh</span>
+          <span>{t("empty.openPersonalize")}</span>
         </button>
         <button
           type="button"
@@ -72,7 +74,7 @@ export function DiscoverEmptyState({
           onClick={onViewAllTopic}
         >
           <Compass size={14} aria-hidden="true" />
-          <span>Xem Tất cả bài viết</span>
+          <span>{t("empty.viewAll")}</span>
         </button>
       </div>
     </section>
@@ -86,18 +88,19 @@ interface DiscoverErrorStateProps {
 }
 
 export function DiscoverErrorState({ code, message, onRetry }: DiscoverErrorStateProps) {
+  const { t } = useI18n();
   const needsRepair = code === "profile_needs_repair";
   return (
     <section
       role="alert"
       className="status-banner error"
       data-testid="discover-error"
-      aria-label="Không thể tải bản tin khám phá"
+      aria-label={t("empty.discoverErrorAria")}
     >
       <AlertCircle size={18} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="source-tag-group" style={{ marginBottom: "4px" }}>
-          <strong>Không thể tải bản tin Khám phá</strong>
+          <strong>{t("empty.discoverErrorTitle")}</strong>
           <span className="meta-badge contradicted" translate="no">
             {code}
           </span>
@@ -110,7 +113,7 @@ export function DiscoverErrorState({ code, message, onRetry }: DiscoverErrorStat
           onClick={(event) => onRetry(event.currentTarget)}
         >
           <RefreshCw size={14} aria-hidden="true" />
-          <span>{needsRepair ? "Chỉnh sửa bộ lọc" : "Thử lại"}</span>
+          <span>{needsRepair ? t("profile.repairBtn") : t("common.retry")}</span>
         </button>
       </div>
     </section>

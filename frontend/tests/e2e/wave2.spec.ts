@@ -72,6 +72,8 @@ async function mockAuth(page: Page, appURL: string, account = {
     route.fulfill({ json: { ...health(dev), auth: { enabled: true } } }));
   await page.route("**/api/corpus/stats", (route) =>
     route.fulfill({ json: defaultCorpusStats }));
+  // Phase 9: signed-in sessions load the Saved list.
+  await page.route("**/api/me/saved", (route) => route.fulfill({ json: { items: [] } }));
   await mockDiscover(page);
 }
 
@@ -633,7 +635,8 @@ test("switching accounts clears private account state while the new profile load
       return;
     }
     await route.fulfill({ json: path.endsWith("/profile") ? [personalProfile]
-      : path.endsWith("/sources") ? [personalSource] : { items: [savedRun], next_cursor: "previous-page" } });
+      : path.endsWith("/sources") ? [personalSource] : path.endsWith("/saved") ? { items: [] }
+        : { items: [savedRun], next_cursor: "previous-page" } });
   });
   const other = await context.newPage();
   await mockAuth(other, baseURL!, nextAccount);
@@ -941,6 +944,8 @@ async function mockAccount(page: Page) {
           : { items: [savedRun], next_cursor: "next-page-fixture" } });
       case `GET /api/me/runs/${savedRun.run_id}`:
         return route.fulfill({ json: { ...result, workspace: "user" } });
+      case "GET /api/me/saved":
+        return route.fulfill({ json: { items: [] } });
       default:
         throw new Error(`Unexpected account endpoint: ${method} ${url.pathname}`);
     }

@@ -47,6 +47,9 @@ export type ErrorCode =
   | "unauthorized"
   | "invalid_token"
   | "not_found"
+  | "source_limit_reached"
+  | "saved_limit_reached"
+  | "run_not_shareable"
   | "export_unverified"
   | "cron_unavailable"
   | "storage_unavailable"
@@ -436,6 +439,7 @@ export interface RunSummary {
   status: "running" | "completed" | "failed" | "cancelled" | (string & {});
   supported_count: number;
   contradicted_count: number;
+  share_path?: string | null;
 }
 
 export interface RunPage {
@@ -443,7 +447,26 @@ export interface RunPage {
   next_cursor: string | null;
 }
 
-export type PersonalRunDetail = BriefResult | RunSummary;
+export interface OwnedBriefResult extends BriefResult {
+  share_path?: string | null;
+}
+
+export type PersonalRunDetail = OwnedBriefResult | RunSummary;
+
+export interface SavedArticle extends DiscoverCard {
+  saved_at: string;
+  expired: boolean;
+}
+
+export interface SavedArticlesResponse {
+  items: SavedArticle[];
+}
+
+export interface ShareLink {
+  token: string;
+  path: string;
+  created_at: string;
+}
 
 export type AdlcGroupBy = "prompt_version" | "pipeline_version";
 
