@@ -2,6 +2,8 @@ import { AlertTriangle, Menu, Search, ShieldCheck, SlidersHorizontal } from "luc
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError,
+  createMyShare,
+  deleteMyShare,
   getCorpusStats,
   getDiscover,
   getHealth,
@@ -29,8 +31,10 @@ import type { UserNavTab } from "./components/LeftRail.tsx";
 import { PersonalizationDrawer } from "./components/PersonalizationDrawer.tsx";
 import type { PersonalizationApplyPayload } from "./components/PersonalizationDrawer.tsx";
 import { ProfileHistoryView } from "./components/ProfileHistoryView.tsx";
+import { SavedView } from "./components/SavedView.tsx";
 import { SearchRetrievePanel } from "./components/SearchRetrievePanel.tsx";
 import type { SearchState } from "./components/SearchRetrievePanel.tsx";
+import { SharedBriefView } from "./components/SharedBriefView.tsx";
 import { SourcesView } from "./components/SourcesView.tsx";
 import {
   DEFAULT_DISCOVER_PROFILE,
@@ -38,14 +42,16 @@ import {
   MAX_SELECTED_ARTICLES,
   buildActiveProfileInput,
   buildArticleIdsBriefRequest,
-  formatShortTimeVi,
+  formatShortTime,
   profileSelectionKey,
   resolveFollowableServerSources,
 } from "./lib/discover.ts";
 import type { ProfileSelection } from "./lib/discover.ts";
+import { I18nProvider, useI18n } from "./lib/i18n.ts";
+import type { MessageKey } from "./lib/i18n.ts";
 import {
-  SERVER_AI_UNAVAILABLE_MESSAGE,
-  USER_DEFAULT_ENGINE_LABEL,
+  getServerAiUnavailableMessage,
+  getUserDefaultEngineLabel,
   isServerAiAvailable,
   resolveStudioRun,
 } from "./lib/llmProviders.ts";
@@ -75,10 +81,12 @@ import {
   subscribeSystemTheme,
 } from "./lib/theme.ts";
 import type { ResolvedTheme, ThemePreference } from "./lib/theme.ts";
+import { shareArticle } from "./lib/share.ts";
 import { useAccountSync } from "./lib/useAccountSync.ts";
 import { useRunSession } from "./lib/useRunSession.ts";
+import { useSavedArticles } from "./lib/useSavedArticles.ts";
 
-type ActiveView = "discover" | "detail" | "sources" | "profile";
+type ActiveView = "discover" | "saved" | "detail" | "sources" | "profile";
 
 type HealthState =
   | { kind: "loading" }
@@ -96,14 +104,29 @@ interface LastVerifyRequest {
   title: string;
 }
 
-const VIEW_TITLES: Record<ActiveView, string> = {
-  discover: "Khám phá",
-  detail: "Kiểm chứng chi tiết",
-  sources: "Kho nguồn",
-  profile: "Hồ sơ & Lịch sử",
+const VIEW_TITLE_KEYS: Record<ActiveView, MessageKey> = {
+  discover: "view.discover",
+  saved: "view.saved",
+  detail: "view.detail",
+  sources: "view.sources",
+  profile: "view.profile",
 };
 
+const SHARE_ROUTE_RE = /^\/s\/([A-Za-z0-9_-]{32})$/;
+
 export function App() {
+  const shareToken = typeof window !== "undefined"
+    ? window.location.pathname.match(SHARE_ROUTE_RE)?.[1]
+    : undefined;
+  return (
+    <I18nProvider>
+      {shareToken ? <SharedBriefView token={shareToken} /> : <MainApp />}
+    </I18nProvider>
+  );
+}
+
+function MainApp() {
+  const { t } = useI18n();
   const [healthState, setHealthState] = useState<HealthState>({ kind: "loading" });
   const [themePreference, setThemePrefState] = useState<ThemePreference>(readThemePreference);
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
@@ -134,12 +157,13 @@ export function App() {
         if (controller.signal.aborted || isAbortError(error)) return;
         const message =
           error instanceof ApiError
-            ? formatErrorMessage(error.code, error.message)
-            : "Không thể kết nối tới máy chủ kiểm chứng (/api/health).";
+            ? formatErrorMessage(error.code, error.message, t)
+            : t("view.healthError");
         setHealthState({ kind: "error", message });
       });
     return () => controller.abort();
-  }, []);
+    // Health is fetched once; the message keeps the language active at load time.
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <AccountWorkspace
@@ -172,6 +196,8 @@ function AccountWorkspace({
   activeView: ActiveView;
   setActiveView: (view: ActiveView) => void;
 }) {
+  const { lang, t } = useI18n();
+  const defaultEngineLabel = getUserDefaultEngineLabel(lang);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -192,7 +218,12 @@ function AccountWorkspace({
   const profilesInitialized = useRef(false);
   const [activeTopic, setActiveTopic] = useState<DiscoverTopic>("for_you");
   const [days, setDays] = useState<number>(7);
-  const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>("vi");
+  const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>(lang);
+  // Output language follows the UI language until the user picks one in PersonalizationDrawer.
+  const outputLanguageTouched = useRef(false);
+  useEffect(() => {
+    if (!outputLanguageTouched.current) setOutputLanguage(lang);
+  }, [lang]);
   const [discoverReloadNonce, setDiscoverReloadNonce] = useState(0);
   const [discoverFeed, setDiscoverFeed] = useState<DiscoverFeedState>({ kind: "loading" });
 
@@ -208,7 +239,8 @@ function AccountWorkspace({
 
   // Shared multi-select basket (1..10) between Discover & Search
   const [selectedArticleIds, setSelectedArticleIds] = useState<string[]>([]);
-  const [detailTitle, setDetailTitle] = useState<string>("Kiểm chứng chi tiết");
+  const [detailTitle, setDetailTitle] = useState<string>(() => t("view.detail"));
+  const [detailOrigin, setDetailOrigin] = useState<"discover" | "saved">("discover");
   const [staleSelectionError, setStaleSelectionError] = useState(false);
   const lastVerifyRef = useRef<LastVerifyRequest | null>(null);
   const pendingArticleIdsVerifyRef = useRef(false);
@@ -235,6 +267,10 @@ function AccountWorkspace({
   const [byok, setByok] = useState<ByokConfig>({ apiKey: "" });
   const [byokModalOpen, setByokModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  // Share B: local share_path updates (create/revoke) applied over server data; ack lives in memory only.
+  const [sharePathOverrides, setSharePathOverrides] = useState<Record<string, string | null>>({});
+  const [openedRunShare, setOpenedRunShare] = useState<{ runId: string; sharePath: string | null } | null>(null);
+  const [shareWarningAcknowledged, setShareWarningAcknowledged] = useState(false);
 
   const [devOptions, setDevOptions] = useState<DevOptionsDraft>(INITIAL_DEV_OPTIONS);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -274,7 +310,7 @@ function AccountWorkspace({
 
   const savedProfile = selection.kind === "saved" ? profiles.find((p) => p.id === selection.id) : undefined;
   const activeProfile = savedProfile ?? DEFAULT_DISCOVER_PROFILE;
-  const activeProfileIssue = profileListIssue(activeProfile);
+  const activeProfileIssue = profileListIssue(activeProfile, lang);
   const activeSelection = savedProfile ? selection : DEFAULT_PROFILE_SELECTION;
   const drawerProfile = personalizeTarget?.kind === "saved"
     ? profiles.find((profile) => profile.id === personalizeTarget.id) ?? activeProfile
@@ -375,6 +411,12 @@ function AccountWorkspace({
     onSourceServerIdLinked: handleSourceServerIdLinked,
     onNotify: notifyUser,
   });
+  const saved = useSavedArticles({
+    signedIn: isSignedIn,
+    getAccessToken: getAccountToken,
+    notify: notifyUser,
+    t,
+  });
   const profileReady = auth.status !== "loading" && (!isSignedIn || accountSync.profileLoad.kind === "ready");
   const profileCanRun = profileReady && activeProfileIssue === null;
   const profileWritePending = useRef(false);
@@ -439,7 +481,7 @@ function AccountWorkspace({
       return;
     }
     if (activeProfileIssue) {
-      setDiscoverFeed({ kind: "error", code: "profile_needs_repair", message: profileRepairNotice(activeProfileIssue) });
+      setDiscoverFeed({ kind: "error", code: "profile_needs_repair", message: profileRepairNotice(activeProfileIssue, lang) });
       return;
     }
     const controller = new AbortController();
@@ -466,8 +508,8 @@ function AccountWorkspace({
         const code = error instanceof ApiError ? error.code : "transport_error";
         const message =
           error instanceof ApiError
-            ? formatErrorMessage(error.code, error.message)
-            : "Không thể tải bản tin Khám phá từ máy chủ. Vui lòng thử lại.";
+            ? formatErrorMessage(error.code, error.message, t)
+            : t("discover.transportError");
         setDiscoverFeed({ kind: "error", code, message });
       });
 
@@ -481,6 +523,8 @@ function AccountWorkspace({
     requestProfile,
     filters,
     discoverReloadNonce,
+    lang,
+    t,
   ]);
 
   // Sync html[data-theme], theme-color, and html[data-mode]
@@ -511,6 +555,14 @@ function AccountWorkspace({
       setAuthModalOpen(false);
     }
   }, [auth.enabled, authModalOpen]);
+
+  // Show an OAuth redirect error once the modal can render (auth enabled after /api/health).
+  useEffect(() => {
+    if (auth.enabled && auth.oauthError) {
+      authOpenerRef.current = railAuthTriggerRef.current;
+      setAuthModalOpen(true);
+    }
+  }, [auth.enabled, auth.oauthError]);
 
   useEffect(() => {
     return () => {
@@ -703,9 +755,10 @@ function AccountWorkspace({
       !payload.excludes.length && !payload.sourceIds.length && !payload.articleLanguages.length &&
       payload.interests.join("\n") === drawerProfile.interests.join("\n");
     if (!defaultUnchanged && !await handleUpdateProfile(personalizeTarget, () => updatedProfile)) return false;
+    if (payload.outputLanguage !== outputLanguage) outputLanguageTouched.current = true;
     setOutputLanguage(payload.outputLanguage);
     setDays(payload.days);
-    notifyUser("Đã cập nhật tùy chỉnh Khám phá.");
+    notifyUser(t("personalize.appliedToast"));
     return true;
   };
 
@@ -722,12 +775,13 @@ function AccountWorkspace({
     } else {
       setSelection(DEFAULT_PROFILE_SELECTION);
     }
-    setOutputLanguage("vi");
+    outputLanguageTouched.current = false;
+    setOutputLanguage(lang);
     setDays(7);
     setActiveTopic("for_you");
     setDiscoverReloadNonce((n) => n + 1);
 
-    notifyUser("Đã khôi phục thiết lập Khám phá mặc định.");
+    notifyUser(t("personalize.resetToast"));
     return true;
   };
 
@@ -739,14 +793,78 @@ function AccountWorkspace({
           return prev.filter((id) => id !== articleId);
         }
         if (prev.length >= MAX_SELECTED_ARTICLES) {
-          notifyUser("Tối đa 10 bài mỗi lượt kiểm chứng.");
+          notifyUser(t("discover.maxSelectToast"));
           return prev;
         }
         return [...prev, articleId];
       });
     },
-    [notifyUser],
+    [notifyUser, t],
   );
+
+  const handleShareArticle = useCallback(
+    (article: { title: string; url: string | null }) => {
+      void shareArticle(article).then((outcome) => {
+        if (outcome === "copied") notifyUser(t("share.copiedArticleToast"));
+        else if (outcome === "failed") notifyUser(t("share.failedToast"));
+      });
+    },
+    [notifyUser, t],
+  );
+
+  const applySharePath = useCallback((runId: string, sharePath: string | null) => {
+    setSharePathOverrides((prev) => ({ ...prev, [runId]: sharePath }));
+  }, []);
+
+  const shareErrorToast = useCallback(
+    (error: unknown) => {
+      notifyUser(
+        error instanceof ApiError
+          ? formatErrorMessage(error.code, error.message, t)
+          : t("share.failedToast"),
+      );
+    },
+    [notifyUser, t],
+  );
+
+  const handleCreateShare = useCallback(
+    async (runId: string): Promise<string | null> => {
+      try {
+        const token = await getAccountToken();
+        if (!token) throw new ApiError({ status: 401, code: "unauthorized", message: t("error.unauthorized") });
+        const link = await createMyShare(runId, token);
+        if (!accountActive.current) return null;
+        applySharePath(runId, link.path);
+        notifyUser(t("share.createdToast"));
+        return link.path;
+      } catch (error: unknown) {
+        if (accountActive.current) shareErrorToast(error);
+        return null;
+      }
+    },
+    [getAccountToken, applySharePath, notifyUser, shareErrorToast, t],
+  );
+
+  const handleRevokeShare = useCallback(
+    async (runId: string): Promise<boolean> => {
+      try {
+        const token = await getAccountToken();
+        if (!token) throw new ApiError({ status: 401, code: "unauthorized", message: t("error.unauthorized") });
+        await deleteMyShare(runId, token);
+        if (!accountActive.current) return false;
+        applySharePath(runId, null);
+        notifyUser(t("share.revokedToast"));
+        return true;
+      } catch (error: unknown) {
+        if (accountActive.current) shareErrorToast(error);
+        return false;
+      }
+    },
+    [getAccountToken, applySharePath, notifyUser, shareErrorToast, t],
+  );
+
+  const sharePathFor = (runId: string, fallback: string | null | undefined): string | null =>
+    runId in sharePathOverrides ? sharePathOverrides[runId] : (fallback ?? null);
 
   // Two-step Search / Retrieve (POST /api/retrieve)
   const handleSubmitSearch = useCallback(() => {
@@ -794,8 +912,8 @@ function AccountWorkspace({
         const errorKind = error instanceof ApiError ? error.error_kind : null;
         const message =
           error instanceof ApiError
-            ? formatRetrieveError(error.code, error.stage, error.error_kind, error.message)
-            : "Không thể kết nối tới dịch vụ tìm kiếm (/api/retrieve). Vui lòng thử lại.";
+            ? formatRetrieveError(error.code, error.stage, error.error_kind, error.message, t)
+            : t("search.transportError");
         setSearchState((prev) => ({
           ...prev,
           loading: false,
@@ -809,6 +927,7 @@ function AccountWorkspace({
     searchState.days,
     profileCanRun,
     requestProfile,
+    t,
   ]);
 
   // On-demand verify selected article IDs via POST /api/briefs/stream
@@ -817,9 +936,11 @@ function AccountWorkspace({
       if (!profileCanRun || serverAiUnavailable || articleIds.length === 0) return;
       restoreRequest.current?.abort();
 
-      if (activeView === "discover" && typeof window !== "undefined") {
+      if ((activeView === "discover" || activeView === "saved") && typeof window !== "undefined") {
         discoverScrollYRef.current = window.scrollY;
       }
+      if (activeView !== "detail") setDetailOrigin(activeView === "saved" ? "saved" : "discover");
+      setOpenedRunShare(null);
 
       const request = buildArticleIdsBriefRequest({
         articleIds,
@@ -845,11 +966,12 @@ function AccountWorkspace({
           profileName: activeProfile.name,
           days,
           language: outputLanguage,
-          engineLabel: USER_DEFAULT_ENGINE_LABEL,
+          engineLabel: defaultEngineLabel,
         },
       );
     },
     [
+      defaultEngineLabel,
       serverAiUnavailable,
       activeView,
       activeProfile,
@@ -875,19 +997,19 @@ function AccountWorkspace({
     const count = selectedArticleIds.length;
     handleVerifyArticleIds(
       selectedArticleIds,
-      count === 1 ? "Kiểm chứng bài viết đã chọn" : `Kiểm chứng bản tin (${count} bài nguồn)`,
+      count === 1 ? t("detail.singleSelectedTitle") : t("detail.multiSelectedTitle", { count }),
     );
-  }, [selectedArticleIds, handleVerifyArticleIds]);
+  }, [selectedArticleIds, handleVerifyArticleIds, t]);
 
   const handleBackToDiscover = useCallback(() => {
-    setActiveView("discover");
+    setActiveView(detailOrigin);
     const targetScrollY = discoverScrollYRef.current;
     if (targetScrollY > 0 && typeof window !== "undefined") {
       requestAnimationFrame(() => {
         window.scrollTo(0, targetScrollY);
       });
     }
-  }, [setActiveView]);
+  }, [setActiveView, detailOrigin]);
 
   const handleBackAndRefreshDiscover = useCallback(() => {
     setStaleSelectionError(false);
@@ -925,9 +1047,7 @@ function AccountWorkspace({
     if (!target || sourceWrites.current.has(id)) return;
     const enabled = !target.active;
     if (enabled && !hasFreeSourceSlot()) {
-      notifyUser(
-        `Chỉ có thể bật tối đa ${MAX_WEB_SOURCES} nguồn tin. Hãy tắt bớt nguồn hoặc chờ nguồn đang lưu.`,
-      );
+      notifyUser(t("sources.maxActiveToast", { limit: MAX_WEB_SOURCES }));
       return;
     }
     if (isSignedIn) {
@@ -954,8 +1074,8 @@ function AccountWorkspace({
     }
     notifyUser(
       enabled
-        ? `Đã thêm nguồn “${source.name}” vào danh sách theo dõi.`
-        : `Đã thêm nguồn “${source.name}” ở trạng thái tắt. Bạn có thể bật khi còn chỗ.`,
+        ? t("sources.addedActiveToast", { name: source.name })
+        : t("sources.addedInactiveToast", { name: source.name }),
     );
   };
 
@@ -966,18 +1086,18 @@ function AccountWorkspace({
       return;
     }
     updateSources((current) => current.filter((source) => source.id !== id));
-    notifyUser("Đã xóa nguồn tin tùy chỉnh.");
+    notifyUser(t("sources.removedToast"));
   };
 
   // Dev Studio quick run (legacy web.sources path kept for Dev Studio only)
   const handleDevQuickRunFollowedSources = () => {
     if (!devMode) return;
     if (activeProfileIssue) {
-      notifyDev(profileRepairNotice(activeProfileIssue));
+      notifyDev(profileRepairNotice(activeProfileIssue, lang));
       return;
     }
     if (activeSources.length > MAX_WEB_SOURCES) {
-      notifyDev(sourceOverflowMessage(MAX_WEB_SOURCES));
+      notifyDev(sourceOverflowMessage(MAX_WEB_SOURCES, t));
     }
     const built = buildBriefRequest({
       source: {
@@ -1038,6 +1158,8 @@ function AccountWorkspace({
     pendingArticleIdsVerifyRef.current = false;
     setStaleSelectionError(false);
     userSession.restoreRun(record);
+    setOpenedRunShare(null);
+    setDetailOrigin("discover");
     setDetailTitle(`${record.profileName} (${record.runId})`);
     setIsDevOpen(false);
     setActiveView("detail");
@@ -1052,7 +1174,9 @@ function AccountWorkspace({
       if (!detail || controller.signal.aborted || !accountActive.current) return;
       pendingArticleIdsVerifyRef.current = false;
       setStaleSelectionError(false);
-      userSession.restoreBriefResult(detail, USER_DEFAULT_ENGINE_LABEL);
+      userSession.restoreBriefResult(detail, defaultEngineLabel);
+      setOpenedRunShare({ runId: detail.run_id, sharePath: detail.share_path ?? null });
+      setDetailOrigin("discover");
       setDetailTitle(`${detail.profile.name} (${detail.run_id})`);
       setActiveView("detail");
     } finally {
@@ -1060,15 +1184,36 @@ function AccountWorkspace({
     }
   };
 
-  const railNav: UserNavTab = activeView === "detail" ? "discover" : activeView;
+  const railNav: UserNavTab = activeView === "detail" ? detailOrigin : activeView;
 
+  // Owned shareable run in the detail view: opened from history, or this tab's finished
+  // signed-in, verified user-workspace stream (API_CONTRACT §16.4).
+  const ownedRun = !isSignedIn || !displayedResult || !displayedResult.verified
+    ? null
+    : openedRunShare?.runId === displayedResult.run_id
+      ? openedRunShare
+      : runState.phase === "completed" && displayedResult.workspace === "user"
+        ? {
+            runId: displayedResult.run_id,
+            sharePath: accountSync.serverRuns.find((run) => run.run_id === displayedResult.run_id)?.share_path ?? null,
+          }
+        : null;
+  const serverRunsWithShare = accountSync.serverRuns.map((run) =>
+    run.run_id in sharePathOverrides ? { ...run, share_path: sharePathOverrides[run.run_id] } : run,
+  );
+  const shareControlProps = {
+    warningAcknowledged: shareWarningAcknowledged,
+    onAcknowledgeWarning: () => setShareWarningAcknowledged(true),
+    onCreateShare: handleCreateShare,
+    onRevokeShare: handleRevokeShare,
+  };
+
+  const freshnessTime = discoverFeed.kind === "ready" ? formatShortTime(discoverFeed.data.generated_at, lang) : "";
   const freshnessLabel =
     discoverFeed.kind === "ready"
       ? [
-          formatShortTimeVi(discoverFeed.data.generated_at)
-            ? `Cập nhật ${formatShortTimeVi(discoverFeed.data.generated_at)}`
-            : null,
-          `${discoverFeed.data.total} bài`,
+          freshnessTime ? t("discover.freshnessUpdated", { time: freshnessTime }) : null,
+          t("discover.freshnessCount", { count: discoverFeed.data.total }),
         ]
           .filter(Boolean)
           .join(" · ")
@@ -1077,7 +1222,7 @@ function AccountWorkspace({
   return (
     <>
       <a href="#main-workbench" className="skip-link" inert={searchModalOpen}>
-        Chuyển đến nội dung chính
+        {t("view.skipToMain")}
       </a>
 
       <div
@@ -1108,6 +1253,7 @@ function AccountWorkspace({
           authUser={auth.user}
           authTriggerRef={railAuthTriggerRef}
           searchTriggerRef={railSearchTriggerRef}
+          savedCount={saved.count}
           activeFeedCount={activeSources.length}
           historyCount={isSignedIn ? accountSync.serverRuns.length : sessionHistory.length}
           onSelectNav={(nav) => {
@@ -1133,9 +1279,10 @@ function AccountWorkspace({
             open={searchOpen}
             modal={isSearchOverlay}
             profileReady={profileCanRun}
-            profileNotice={activeProfileIssue ? profileRepairNotice(activeProfileIssue) : null}
+            profileNotice={activeProfileIssue ? profileRepairNotice(activeProfileIssue, lang) : null}
             state={searchState}
             selectedArticleIds={selectedArticleIds}
+            savedIds={saved.savedIds}
             serverAiUnavailable={serverAiUnavailable}
             devMode={devMode}
             returnFocusRef={searchOpenerRef}
@@ -1148,6 +1295,8 @@ function AccountWorkspace({
             onClearSelection={() => setSelectedArticleIds([])}
             onVerifySingle={handleVerifySingleCard}
             onVerifySelected={handleVerifySelected}
+            onToggleSave={saved.toggleSave}
+            onShareArticle={handleShareArticle}
             onClose={() => setSearchOpen(false)}
           />
         )}
@@ -1161,7 +1310,7 @@ function AccountWorkspace({
                   type="button"
                   className="mobile-menu-btn"
                   data-testid="mobile-menu-btn"
-                  aria-label="Mở thanh điều hướng"
+                  aria-label={t("view.openMenuAria")}
                   aria-expanded={mobileRailOpen}
                   onClick={() => {
                     if (mobileRailOpen) {
@@ -1176,7 +1325,7 @@ function AccountWorkspace({
 
                 <div style={{ minWidth: 0 }}>
                   <h1 className="topbar-title" data-testid="topbar-title" style={{ margin: 0 }}>
-                    {isDevOpen && devMode ? "Dev Studio & Đánh giá ADLC" : VIEW_TITLES[activeView]}
+                    {isDevOpen && devMode ? t("view.devStudio") : t(VIEW_TITLE_KEYS[activeView])}
                   </h1>
                   {!isDevOpen && activeView === "discover" && freshnessLabel && (
                     <div className="topbar-meta" data-testid="discover-freshness">
@@ -1184,7 +1333,7 @@ function AccountWorkspace({
                     </div>
                   )}
                   {healthState.kind === "error" && (
-                    <span className="meta-badge contradicted">Máy chủ không phản hồi</span>
+                    <span className="meta-badge contradicted">{t("view.serverUnreachable")}</span>
                   )}
                 </div>
               </div>
@@ -1199,7 +1348,7 @@ function AccountWorkspace({
                       data-testid="dev-exit-btn"
                       onClick={() => setIsDevOpen(false)}
                     >
-                      Thoát Dev
+                      {t("view.exitDev")}
                     </button>
                   </div>
                 ) : (
@@ -1209,14 +1358,14 @@ function AccountWorkspace({
                       type="button"
                       className="mobile-icon-btn"
                       data-testid="mobile-search-btn"
-                      aria-label="Mở Tìm kiếm và Truy xuất"
+                      aria-label={t("view.openSearchAria")}
                       aria-expanded={searchOpen}
                       onClick={(event) => handleToggleSearch(event.currentTarget)}
                     >
                       <Search size={18} aria-hidden="true" />
                     </button>
 
-                    {activeView === "discover" && selectedArticleIds.length > 0 && (
+                    {(activeView === "discover" || activeView === "saved") && selectedArticleIds.length > 0 && (
                       <button
                         type="button"
                         className="btn btn-primary btn-sm"
@@ -1228,7 +1377,7 @@ function AccountWorkspace({
                         onClick={handleVerifySelected}
                       >
                         <ShieldCheck size={14} aria-hidden="true" />
-                        <span>Đã chọn {selectedArticleIds.length} bài · Kiểm chứng</span>
+                        <span>{t("view.basketBtn", { count: selectedArticleIds.length })}</span>
                       </button>
                     )}
 
@@ -1237,7 +1386,7 @@ function AccountWorkspace({
                         type="button"
                         className="mobile-icon-btn"
                         data-testid="mobile-personalize-btn"
-                        aria-label="Mở bảng tùy chỉnh"
+                        aria-label={t("view.openPersonalizeAria")}
                         onClick={(event) => handleOpenPersonalize(event.currentTarget)}
                       >
                         <SlidersHorizontal size={18} aria-hidden="true" />
@@ -1288,7 +1437,7 @@ function AccountWorkspace({
                         style={{ flexShrink: 0, marginTop: "2px" }}
                         aria-hidden="true"
                       />
-                      <span>{SERVER_AI_UNAVAILABLE_MESSAGE}</span>
+                      <span>{getServerAiUnavailableMessage(lang)}</span>
                     </div>
                   )}
 
@@ -1300,6 +1449,7 @@ function AccountWorkspace({
                       excludedCount={activeProfile.excludes.length}
                       hasCustomFilters={hasCustomFilters}
                       selectedArticleIds={selectedArticleIds}
+                      savedIds={saved.savedIds}
                       serverAiUnavailable={serverAiUnavailable}
                       personalizeBtnRef={personalizeBtnRef}
                       onSelectTopic={(nextTopic) => {
@@ -1316,6 +1466,28 @@ function AccountWorkspace({
                       onClearSelection={() => setSelectedArticleIds([])}
                       onVerifySingle={handleVerifySingleCard}
                       onVerifySelected={handleVerifySelected}
+                      onToggleSave={saved.toggleSave}
+                      onShareArticle={handleShareArticle}
+                    />
+                  )}
+
+                  {activeView === "saved" && (
+                    <SavedView
+                      isSignedIn={isSignedIn}
+                      authEnabled={auth.enabled}
+                      serverState={saved.serverState}
+                      guestEntries={saved.guestEntries}
+                      savedIds={saved.savedIds}
+                      selectedArticleIds={selectedArticleIds}
+                      serverAiUnavailable={serverAiUnavailable || !profileCanRun}
+                      onRetryLoad={saved.reload}
+                      onOpenAuth={handleOpenAuth}
+                      onToggleSave={saved.toggleSave}
+                      onShareArticle={handleShareArticle}
+                      onToggleSelectArticle={handleToggleSelectArticle}
+                      onClearSelection={() => setSelectedArticleIds([])}
+                      onVerifySingle={(article) => handleVerifyArticleIds([article.article_id], article.title)}
+                      onVerifySelected={handleVerifySelected}
                     />
                   )}
 
@@ -1326,6 +1498,15 @@ function AccountWorkspace({
                       displayedResult={displayedResult}
                       staleSelectionError={staleSelectionError}
                       canRetry={lastVerifyRef.current !== null && !serverAiUnavailable}
+                      backLabel={detailOrigin === "saved" ? t("detail.backToSaved") : undefined}
+                      savedIds={saved.savedIds}
+                      ownedShare={ownedRun ? {
+                        ...shareControlProps,
+                        runId: ownedRun.runId,
+                        sharePath: sharePathFor(ownedRun.runId, ownedRun.sharePath),
+                      } : null}
+                      onToggleSaveSource={saved.toggleSave}
+                      onShareSource={handleShareArticle}
                       onBackToDiscover={handleBackToDiscover}
                       onBackAndRefreshDiscover={handleBackAndRefreshDiscover}
                       onRetryVerify={handleRetryVerify}
@@ -1360,7 +1541,8 @@ function AccountWorkspace({
                       isSignedIn={isSignedIn}
                       syncing={accountSync.syncing}
                       syncError={profileLoadError ?? accountSync.syncError}
-                      serverRuns={accountSync.serverRuns}
+                      serverRuns={serverRunsWithShare}
+                      shareControls={isSignedIn ? shareControlProps : undefined}
                       nextCursor={accountSync.nextCursor}
                       loadingRuns={accountSync.loadingRuns}
                       loadingMoreRuns={accountSync.loadingMoreRuns}
@@ -1411,7 +1593,10 @@ function AccountWorkspace({
         <AuthModal
           open={authModalOpen}
           user={auth.user}
+          oauthError={auth.oauthError}
           onSendMagicLink={auth.sendMagicLink}
+          onSignInWithOAuth={auth.signInWithOAuth}
+          onClearOAuthError={auth.clearOAuthError}
           onSignOut={async () => {
             await auth.signOut();
           }}
@@ -1427,12 +1612,12 @@ function AccountWorkspace({
           value={byok}
           onSave={(next) => {
             setByok(next);
-            notifyDev("Đã bật BYOK cho phiên Dev Studio.");
+            notifyDev(t("byok.enabledToast"));
           }}
           onClear={() => {
             setByok({ apiKey: "" });
             setDevOptions((current) => ({ ...current, provider: "", model: "" }));
-            notifyDev("Đã trở về cấu hình AI của máy chủ.");
+            notifyDev(t("byok.clearedToast"));
           }}
           onClose={() => setByokModalOpen(false)}
           returnFocusRef={byokOpenerRef}

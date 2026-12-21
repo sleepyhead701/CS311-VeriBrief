@@ -1,14 +1,25 @@
-import { AlertCircle, Loader2, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
+import {
+  AlertCircle,
+  Bookmark,
+  BookmarkCheck,
+  Loader2,
+  RefreshCw,
+  Search,
+  Share2,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { FormEvent, KeyboardEvent, RefObject } from "react";
 import type { DiscoverTopic, RetrieveHit, RetrieveResponse } from "../api/types.ts";
 import {
   DISCOVER_TOPIC_PILLS,
   MAX_SELECTED_ARTICLES,
-  formatRelativeTimeVi,
+  formatRelativeTime,
 } from "../lib/discover.ts";
-import { formatDateTime } from "../lib/messages.ts";
+import { useI18n } from "../lib/i18n.ts";
 import { SafeHighlight } from "./SafeHighlight.tsx";
+import type { SaveableArticle } from "./SavedView.tsx";
 
 export interface SearchState {
   query: string;
@@ -31,6 +42,7 @@ interface SearchRetrievePanelProps {
   profileNotice?: string | null;
   state: SearchState;
   selectedArticleIds: readonly string[];
+  savedIds?: ReadonlySet<string>;
   serverAiUnavailable: boolean;
   devMode: boolean;
   returnFocusRef: RefObject<HTMLElement | null>;
@@ -43,6 +55,8 @@ interface SearchRetrievePanelProps {
   onClearSelection: () => void;
   onVerifySingle: (hit: RetrieveHit) => void;
   onVerifySelected: () => void;
+  onToggleSave?: (article: SaveableArticle) => void;
+  onShareArticle?: (article: { title: string; url: string | null }) => void;
   onClose: () => void;
 }
 
@@ -53,6 +67,7 @@ export function SearchRetrievePanel({
   profileNotice,
   state,
   selectedArticleIds,
+  savedIds,
   serverAiUnavailable,
   devMode,
   returnFocusRef,
@@ -65,8 +80,11 @@ export function SearchRetrievePanel({
   onClearSelection,
   onVerifySingle,
   onVerifySelected,
+  onToggleSave,
+  onShareArticle,
   onClose,
 }: SearchRetrievePanelProps) {
+  const { lang, t, formatDate } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const wasOpenRef = useRef(false);
@@ -124,16 +142,16 @@ export function SearchRetrievePanel({
       data-testid="search-panel"
       role={modal ? "dialog" : undefined}
       aria-modal={modal || undefined}
-      aria-label="Tìm kiếm và truy xuất bài viết"
+      aria-label={t("search.panelAria")}
       onKeyDown={modal ? handleOverlayKeyDown : undefined}
     >
       <div className="search-panel-header">
-        <h2 className="search-panel-title">Tìm kiếm &amp; Truy xuất</h2>
+        <h2 className="search-panel-title">{t("search.title")}</h2>
         <button
           type="button"
           className="btn btn-sm btn-ghost"
           data-testid="search-panel-close"
-          aria-label="Đóng bảng tìm kiếm"
+          aria-label={t("search.closeAria")}
           onClick={onClose}
         >
           <X size={16} aria-hidden="true" />
@@ -153,15 +171,15 @@ export function SearchRetrievePanel({
               maxLength={500}
               value={state.query}
               onChange={(event) => onQueryChange(event.target.value)}
-              placeholder="Tìm bài viết theo chủ đề, công nghệ hoặc câu hỏi..."
-              aria-label="Nhập truy vấn tìm kiếm bài viết"
+              placeholder={t("search.queryPlaceholder")}
+              aria-label={t("search.queryAria")}
             />
             {state.query.length > 0 && (
               <button
                 type="button"
                 className="search-clear-btn"
                 data-testid="search-clear-input-btn"
-                aria-label="Xóa truy vấn tìm kiếm"
+                aria-label={t("search.clearQueryAria")}
                 onClick={() => {
                   onQueryChange("");
                   inputRef.current?.focus();
@@ -179,7 +197,7 @@ export function SearchRetrievePanel({
             disabled={!profileReady || state.loading || state.query.trim().length === 0}
           >
             <Search size={14} aria-hidden="true" />
-            <span>Tìm kiếm</span>
+            <span>{t("search.submit")}</span>
           </button>
         </div>
 
@@ -189,13 +207,13 @@ export function SearchRetrievePanel({
           <select
             className="glass-select"
             data-testid="search-topic-select"
-            aria-label="Phạm vi chủ đề tìm kiếm"
+            aria-label={t("search.topicSelectAria")}
             value={state.topic}
             onChange={(event) => onTopicChange(event.target.value as DiscoverTopic)}
           >
             {DISCOVER_TOPIC_PILLS.map((pill) => (
               <option key={pill.id} value={pill.id}>
-                {pill.label}
+                {t(pill.labelKey)}
               </option>
             ))}
           </select>
@@ -203,13 +221,13 @@ export function SearchRetrievePanel({
           <select
             className="glass-select"
             data-testid="search-days-select"
-            aria-label="Khung thời gian tìm kiếm"
+            aria-label={t("search.daysSelectAria")}
             value={state.days}
             onChange={(event) => onDaysChange(Number(event.target.value))}
           >
-            <option value={7}>7 ngày</option>
-            <option value={30}>30 ngày</option>
-            <option value={90}>90 ngày</option>
+            <option value={7}>{t("search.days7")}</option>
+            <option value={30}>{t("search.days30")}</option>
+            <option value={90}>{t("search.days90")}</option>
           </select>
         </div>
       </form>
@@ -219,13 +237,13 @@ export function SearchRetrievePanel({
           <div className="editorial-subtle" style={{ padding: "14px" }} data-testid="search-loading">
             <div className="source-tag-group" style={{ marginBottom: "8px" }}>
               <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              <strong>Đang truy xuất &amp; xếp hạng</strong>
+              <strong>{t("search.loadingTitle")}</strong>
             </div>
             <p className="feed-desc" style={{ margin: "0 0 4px" }}>
-              Bước 1: Đang truy xuất ứng viên cục bộ (BM25 + LSA)...
+              {t("search.loadingStep1")}
             </p>
             <p className="feed-desc" style={{ margin: 0 }}>
-              Bước 2: Đang xếp hạng lại theo độ liên quan...
+              {t("search.loadingStep2")}
             </p>
           </div>
         )}
@@ -235,7 +253,7 @@ export function SearchRetrievePanel({
             <AlertCircle size={18} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="source-tag-group" style={{ marginBottom: "4px" }}>
-                <strong>Tìm kiếm thất bại</strong>
+                <strong>{t("search.failedTitle")}</strong>
                 <span className="meta-badge contradicted" translate="no">
                   {state.error.code}
                 </span>
@@ -248,8 +266,7 @@ export function SearchRetrievePanel({
               <p style={{ margin: "0 0 8px" }}>{state.error.message}</p>
               {devMode && state.error.code === "option_unavailable" && (
                 <p className="feed-domain" style={{ margin: "0 0 8px" }}>
-                  Mẹo Dev: Bạn có thể chọn nhà cung cấp đã cấu hình, chế độ Local hoặc BYOK trong Dev
-                  Studio.
+                  {t("search.devTipOptionUnavailable")}
                 </p>
               )}
               <button
@@ -259,7 +276,7 @@ export function SearchRetrievePanel({
                 onClick={onSubmitSearch}
               >
                 <RefreshCw size={14} aria-hidden="true" />
-                <span>Thử lại</span>
+                <span>{t("common.retry")}</span>
               </button>
             </div>
           </div>
@@ -274,8 +291,12 @@ export function SearchRetrievePanel({
               data-reranked={String(state.response.reranked)}
             >
               <span>
-                Đã xét {state.response.candidates_considered} ứng viên ·{" "}
-                {state.response.reranked ? "Xếp hạng bằng AI" : "Khớp từ khóa cục bộ"}
+                {t("search.metaCandidates", {
+                  count: state.response.candidates_considered,
+                  mode: state.response.reranked
+                    ? t("search.metaRerankedAi")
+                    : t("search.metaLocalMatch"),
+                })}
               </span>
               <span className="meta-badge ttl" translate="no">
                 {state.response.run_mode}
@@ -285,13 +306,13 @@ export function SearchRetrievePanel({
             {state.response.items.length === 0 ? (
               <div className="editorial-subtle" style={{ padding: "16px" }} data-testid="search-empty">
                 <p className="feed-desc" style={{ margin: 0 }}>
-                  Không tìm thấy bài viết nào khớp với truy vấn “{state.response.query}”. Hãy thử từ
-                  khóa khác hoặc mở rộng khung thời gian.
+                  {t("search.emptyQuery", { query: state.response.query })}
                 </p>
               </div>
             ) : (
               state.response.items.map((hit) => {
                 const selected = selectedSet.has(hit.article_id);
+                const isSaved = savedIds?.has(hit.article_id) ?? false;
                 const scorePercent = Math.round(
                   Math.max(0, Math.min(1, hit.rerank_score ?? hit.local_score)) * 100,
                 );
@@ -305,7 +326,7 @@ export function SearchRetrievePanel({
                       <label
                         className="discover-select-label"
                         style={{ margin: "-10px 0 -10px -10px" }}
-                        aria-label={`Chọn bài "${hit.title}" để kiểm chứng`}
+                        aria-label={t("search.selectHitAria", { title: hit.title })}
                       >
                         <input
                           type="checkbox"
@@ -323,9 +344,9 @@ export function SearchRetrievePanel({
                           <span aria-hidden="true">·</span>
                           <time
                             dateTime={hit.published_at}
-                            title={formatDateTime(hit.published_at)}
+                            title={formatDate(hit.published_at)}
                           >
-                            {formatRelativeTimeVi(hit.published_at)}
+                            {formatRelativeTime(hit.published_at, lang)}
                           </time>
                           <span className="meta-badge verified" translate="no">
                             {scorePercent}%
@@ -342,12 +363,56 @@ export function SearchRetrievePanel({
                         className="search-hit-reason"
                         data-testid={`search-reason-${hit.article_id}`}
                       >
-                        <span className="search-hit-reason-label">Lý do khớp</span>
+                        <span className="search-hit-reason-label">{t("search.matchReasonLabel")}</span>
                         <span>{hit.reason}</span>
                       </div>
                     )}
 
-                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <div className="search-hit-actions">
+                      {onToggleSave && (
+                        <button
+                          type="button"
+                          className={`icon-action-btn${isSaved ? " is-saved" : ""}`}
+                          data-testid={`search-save-${hit.article_id}`}
+                          aria-pressed={isSaved}
+                          aria-label={
+                            isSaved
+                              ? t("saved.removeAria", { title: hit.title })
+                              : t("saved.addAria", { title: hit.title })
+                          }
+                          onClick={() =>
+                            onToggleSave({
+                              article_id: hit.article_id,
+                              title: hit.title,
+                              url: hit.url,
+                              source: hit.source,
+                            })
+                          }
+                        >
+                          {isSaved ? (
+                            <BookmarkCheck size={15} aria-hidden="true" />
+                          ) : (
+                            <Bookmark size={15} aria-hidden="true" />
+                          )}
+                          <span className="action-btn-text">
+                            {isSaved ? t("saved.saved") : t("saved.save")}
+                          </span>
+                        </button>
+                      )}
+
+                      {onShareArticle && (
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          data-testid={`search-share-${hit.article_id}`}
+                          aria-label={t("share.articleAria", { title: hit.title })}
+                          onClick={() => onShareArticle({ title: hit.title, url: hit.url })}
+                        >
+                          <Share2 size={15} aria-hidden="true" />
+                          <span className="action-btn-text">{t("share.button")}</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         className="btn btn-sm btn-ghost"
@@ -359,7 +424,7 @@ export function SearchRetrievePanel({
                         onClick={() => onVerifySingle(hit)}
                       >
                         <ShieldCheck size={14} aria-hidden="true" />
-                        <span>Kiểm chứng</span>
+                        <span>{t("discover.verify")}</span>
                       </button>
                     </div>
                   </article>
@@ -372,8 +437,7 @@ export function SearchRetrievePanel({
         {!state.loading && !state.error && !state.response && (
           <div className="editorial-subtle" style={{ padding: "16px" }}>
             <p className="feed-desc" style={{ margin: 0 }}>
-              Nhập chủ đề, tên công nghệ hoặc câu hỏi để truy xuất ứng viên (BM25 + LSA) và xếp hạng
-              lại trước khi chọn kiểm chứng chi tiết.
+              {t("search.introHelp")}
             </p>
           </div>
         )}
@@ -382,7 +446,10 @@ export function SearchRetrievePanel({
       <div className="search-tray" data-testid="search-selection-tray">
         <div className="search-tray-row">
           <span style={{ fontSize: "13px", fontWeight: 600 }}>
-            Đã chọn {selectedArticleIds.length}/{MAX_SELECTED_ARTICLES} bài viết
+            {t("discover.basketCount", {
+              count: selectedArticleIds.length,
+              max: MAX_SELECTED_ARTICLES,
+            })}
           </span>
           {selectedArticleIds.length > 0 && (
             <button
@@ -391,12 +458,12 @@ export function SearchRetrievePanel({
               data-testid="search-clear-selection-btn"
               onClick={onClearSelection}
             >
-              Bỏ chọn
+              {t("discover.clearSelection")}
             </button>
           )}
         </div>
         {atLimit && (
-          <span className="feed-domain">Tối đa 10 bài mỗi lượt kiểm chứng</span>
+          <span className="feed-domain">{t("search.maxSelectedHint")}</span>
         )}
         <button
           type="button"
@@ -407,7 +474,7 @@ export function SearchRetrievePanel({
           onClick={onVerifySelected}
         >
           <ShieldCheck size={16} aria-hidden="true" />
-          <span>Kiểm chứng &amp; tóm tắt</span>
+          <span>{t("discover.verifyAndSummarize")}</span>
         </button>
       </div>
     </aside>

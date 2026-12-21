@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { getCorpusStats } from "../api/client.ts";
 import type { BriefResult, SourceCoverage } from "../api/types.ts";
+import { useI18n } from "../lib/i18n.ts";
 import { formatCount, formatDateTime, sourceOverflowMessage } from "../lib/messages.ts";
 import type { FollowedSource } from "../lib/presets.ts";
 import { MAX_WEB_SOURCES, inferCustomSourceKind } from "../lib/requestBuilder.ts";
@@ -47,6 +48,7 @@ export function SourcesView({
   onOpenDiscover,
   onOpenBrief,
 }: SourcesViewProps) {
+  const { lang, t } = useI18n();
   const [category, setCategory] = useState<FeedCatFilter>("all");
   const [urlInput, setUrlInput] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -92,11 +94,11 @@ export function SourcesView({
     }
     const parsed = new URL(raw);
     if (PRIVATE_HOST_RE.test(parsed.hostname)) {
-      setUrlError("SafeFetcher không cho phép theo dõi địa chỉ mạng nội bộ hoặc localhost.");
+      setUrlError(t("sources.privateHostError"));
       return;
     }
     if (sources.some((s) => s.locator.toLowerCase() === raw.toLowerCase())) {
-      setUrlError("Nguồn tin này đã có trong danh sách theo dõi.");
+      setUrlError(t("sources.duplicateError"));
       return;
     }
 
@@ -111,12 +113,12 @@ export function SourcesView({
       locator: raw,
       displayDomain: display,
       category: "infra",
-      ttlLabel: kind === "rss" ? "RSS tùy chỉnh" : "Trang web tùy chỉnh",
+      ttlLabel: kind === "rss" ? t("sources.customRssTtl") : t("sources.customWebTtl"),
       custom: true,
       desc:
         kind === "rss"
-          ? "Nguồn RSS/Atom đăng ký thủ công — thu thập qua SafeFetcher."
-          : "Trang tin công nghệ đăng ký thủ công — trích xuất bài viết qua SafeFetcher.",
+          ? t("sources.customRssDesc")
+          : t("sources.customWebDesc"),
     });
 
     setUrlInput("");
@@ -127,17 +129,15 @@ export function SourcesView({
     <section
       className="view-section"
       data-testid="sources-view"
-      aria-label="Kho nguồn và tin tức công nghệ"
+      aria-label={t("sources.viewAria")}
     >
       {/* Add Custom RSS / Web Source URL */}
       <div className="glass-surface subscribe-bar">
         <div>
-          <h2 className="source-doc-title">Theo dõi thêm RSS / Trang tin công nghệ</h2>
+          <h2 className="source-doc-title">{t("sources.addTitle")}</h2>
           <p className="feed-desc">
-            SafeFetcher luôn chặn truy cập mạng nội bộ để chống SSRF. Trang web được kiểm tra
-            robots.txt. Feed RSS, arXiv và GitHub được tải mà không kiểm tra tệp này.
-            Mỗi lần tổng hợp dùng tối đa {MAX_WEB_SOURCES} nguồn đang bật. URL dạng feed tự động gán loại{" "}
-            <span style={{ fontFamily: "var(--font-mono)" }}>rss</span>, trang bài viết gán{" "}
+            {t("sources.addDescPrefix", { limit: MAX_WEB_SOURCES })}{" "}
+            <span style={{ fontFamily: "var(--font-mono)" }}>rss</span>{t("sources.addDescMiddle")}{" "}
             <span style={{ fontFamily: "var(--font-mono)" }}>web</span>.
           </p>
         </div>
@@ -153,7 +153,7 @@ export function SourcesView({
               setUrlError(null);
             }}
             placeholder="https://engineering.example.com/rss.xml"
-            aria-label="Địa chỉ RSS hoặc trang tin công nghệ"
+            aria-label={t("sources.urlAria")}
           />
           <button
             type="submit"
@@ -162,7 +162,7 @@ export function SourcesView({
             disabled={syncing}
           >
             <Plus size={15} aria-hidden="true" />
-            <span>Theo dõi nguồn tin</span>
+            <span>{t("sources.subscribeBtn")}</span>
           </button>
         </form>
 
@@ -176,19 +176,19 @@ export function SourcesView({
       {/* Category Filter Sub-Tabs */}
       <div className="digest-toolbar">
         <SlidingTabs<FeedCatFilter>
-          ariaLabel="Lọc danh mục nguồn tin"
+          ariaLabel={t("sources.catAria")}
           testId="source-category-tabs"
           value={category}
           onChange={setCategory}
           items={[
-            { id: "all", label: "Tất cả nguồn", testId: "source-cat-all" },
-            { id: "ai", label: "AI & Nghiên cứu", testId: "source-cat-ai" },
-            { id: "infra", label: "Hạ tầng & Runtime", testId: "source-cat-infra" },
+            { id: "all", label: t("sources.catAll"), testId: "source-cat-all" },
+            { id: "ai", label: t("sources.catAi"), testId: "source-cat-ai" },
+            { id: "infra", label: t("sources.catInfra"), testId: "source-cat-infra" },
           ]}
         />
         <div className="source-tag-group">
           <span className="meta-badge ttl">
-            Đang bật {activeCount}/{MAX_WEB_SOURCES} nguồn · SafeFetcher
+            {t("sources.activeCountBadge", { active: activeCount, limit: MAX_WEB_SOURCES })}
           </span>
           {isSignedIn && (
             <span className="meta-badge verified" data-testid="sources-sync-badge">
@@ -197,26 +197,26 @@ export function SourcesView({
               ) : (
                 <Cloud size={13} aria-hidden="true" />
               )}
-              <span>{syncing ? "Đang đồng bộ…" : "Đồng bộ tài khoản"}</span>
+              <span>{syncing ? t("sources.syncing") : t("sources.synced")}</span>
             </span>
           )}
         </div>
       </div>
 
       {activeCount > MAX_WEB_SOURCES && (
-        <p role="status" className="status-banner warning">{sourceOverflowMessage(MAX_WEB_SOURCES)}</p>
+        <p role="status" className="status-banner warning">{sourceOverflowMessage(MAX_WEB_SOURCES, t)}</p>
       )}
 
       {isSignedIn && syncError && (
         <div role="alert" data-testid="sources-sync-error" className="status-banner error">
           <AlertCircle size={18} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
           <div style={{ flex: 1 }}>
-            <strong>Lỗi đồng bộ nguồn theo dõi</strong>
+            <strong>{t("sources.syncErrorTitle")}</strong>
             <p style={{ margin: "2px 0 0" }}>{syncError}</p>
           </div>
           {onRetrySync && (
             <button type="button" className="btn btn-sm" disabled={!!pendingSources?.size} onClick={onRetrySync}>
-              Thử lại
+              {t("common.retry")}
             </button>
           )}
         </div>
@@ -246,7 +246,7 @@ export function SourcesView({
                       type="button"
                       className="btn btn-sm btn-ghost"
                       data-testid={`remove-source-${source.id}`}
-                      aria-label={`Xóa nguồn ${source.name}`}
+                      aria-label={t("sources.removeAria", { name: source.name })}
                       disabled={syncing || pendingSources?.has(source.id)}
                       onClick={() => onRemoveCustomSource(source.id)}
                     >
@@ -261,7 +261,7 @@ export function SourcesView({
                     data-testid={`toggle-source-${source.id}`}
                     aria-checked={source.active}
                     disabled={syncing || pendingSources?.has(source.id)}
-                    aria-label={`${source.active ? "Tắt" : "Bật"} theo dõi ${source.name}`}
+                    aria-label={t(source.active ? "sources.toggleOffAria" : "sources.toggleOnAria", { name: source.name })}
                     onClick={() => onToggleSource(source.id)}
                   >
                     <span className="switch-track" aria-hidden="true" />
@@ -274,13 +274,13 @@ export function SourcesView({
               {coverage && (
                 <div className="source-coverage-row" data-testid={`source-coverage-${source.id}`}>
                   <span className={`meta-badge ${coverage.live_count > 0 ? "verified" : "ttl"}`}>
-                    {formatCount(coverage.live_count)} bài trong kho
+                    {t("sources.liveCountBadge", { count: formatCount(coverage.live_count, lang) })}
                   </span>
                   <span className="feed-domain">
-                    Mới nhất:{" "}
+                    {t("sources.latestLabel")}{" "}
                     {coverage.latest_published_at
-                      ? formatDateTime(coverage.latest_published_at)
-                      : "Chưa có"}
+                      ? formatDateTime(coverage.latest_published_at, lang)
+                      : t("sources.latestNone")}
                   </span>
                 </div>
               )}
@@ -300,10 +300,10 @@ export function SourcesView({
       {/* Real Collected Articles from Latest Run (Zero Fake Data) */}
       <div className="glass-surface edition-panel">
         <div className="article-meta-row">
-          <h2 className="source-doc-title">Bài viết từ lần tổng hợp gần nhất</h2>
+          <h2 className="source-doc-title">{t("sources.latestRunTitle")}</h2>
           {latestResult && latestResult.sources.length > 0 && (
             <button type="button" className="btn btn-sm" onClick={onOpenBrief}>
-              Xem bản tin đối chiếu
+              {t("sources.openBriefBtn")}
             </button>
           )}
         </div>
@@ -311,8 +311,7 @@ export function SourcesView({
         {!latestResult || latestResult.sources.length === 0 ? (
           <div className="glass-subtle collected-row" data-testid="collected-empty">
             <p className="feed-desc">
-              Chưa có bài viết nào được kiểm chứng trong phiên này. Mở trang Khám phá để duyệt bài
-              từ kho dữ liệu và kiểm chứng theo yêu cầu.
+              {t("sources.emptyLatestDesc")}
             </p>
             {onOpenDiscover && (
               <button
@@ -322,7 +321,7 @@ export function SourcesView({
                 onClick={onOpenDiscover}
               >
                 <Compass size={14} aria-hidden="true" />
-                <span>Mở Khám phá</span>
+                <span>{t("sources.openDiscoverBtn")}</span>
               </button>
             )}
           </div>
@@ -332,12 +331,12 @@ export function SourcesView({
               <div key={src.article_id} className="glass-subtle collected-row">
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="source-tag-group" style={{ marginBottom: "6px" }}>
-                    <span className="meta-badge">{src.source || "Nguồn web"}</span>
+                    <span className="meta-badge">{src.source || t("sources.webSourceFallback")}</span>
                     <span className="meta-badge ttl" translate="no">
-                      {src.source_sentences.length} câu gốc
+                      {t("sources.sentenceCount", { count: src.source_sentences.length })}
                     </span>
                     {src.published_at && (
-                      <span className="feed-domain">{formatDateTime(src.published_at)}</span>
+                      <span className="feed-domain">{formatDateTime(src.published_at, lang)}</span>
                     )}
                   </div>
                   <div
@@ -348,7 +347,7 @@ export function SourcesView({
                   </div>
                 </div>
                 <button type="button" className="btn btn-sm" onClick={onOpenBrief}>
-                  Đọc đối chiếu
+                  {t("sources.readVerifyBtn")}
                 </button>
               </div>
             ))}

@@ -9,9 +9,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { USER_DEFAULT_ENGINE_LABEL } from "../lib/llmProviders.ts";
+import { useI18n } from "../lib/i18n.ts";
+import { getUserDefaultEngineLabel } from "../lib/llmProviders.ts";
 import {
-  NODE_LABELS,
+  NODE_LABEL_KEYS,
   NOTICE_CODES,
   collectDisplayWarnings,
   formatDurationMs,
@@ -44,8 +45,9 @@ function StepIcon({ status }: { status: StepState["status"] }) {
 
 export function PipelineStepper({
   state,
-  idleEngineLabel = USER_DEFAULT_ENGINE_LABEL,
+  idleEngineLabel,
 }: PipelineStepperProps) {
+  const { lang, t } = useI18n();
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
@@ -61,35 +63,46 @@ export function PipelineStepper({
   const totalCount = activeSteps.length || state.steps.length;
   const runningStep = state.steps.find((s) => s.status === "running");
 
-  const allWarnings = collectDisplayWarnings(state.warnings, state.result?.warnings);
+  const allWarnings = collectDisplayWarnings(state.warnings, state.result?.warnings, t);
   const warnings = allWarnings.filter((item) => !NOTICE_CODES.has(item.code));
   const notices = allWarnings.filter((item) => NOTICE_CODES.has(item.code));
 
   const idle = state.phase === "idle";
   const engineLabel = idle
-    ? idleEngineLabel
+    ? idleEngineLabel ?? getUserDefaultEngineLabel(lang)
     : state.engineLabel ??
       (state.runMode === "byok"
         ? `BYOK · ${state.backend || "LLM"}`
-        : USER_DEFAULT_ENGINE_LABEL);
+        : getUserDefaultEngineLabel(lang));
 
   let statusText: string;
   if (state.phase === "idle") {
-    statusText = `Sẵn sàng chạy ${state.steps.length} bước LangGraph · ${engineLabel}`;
+    statusText = t("pipeline.readyStatus", { count: state.steps.length, engine: engineLabel });
   } else if (state.phase === "running") {
     if (runningStep) {
-      const roundLabel = formatRoundLabel(runningStep.node, runningStep.round);
-      statusText = `Đang chạy (${doneCount}/${totalCount}): ${NODE_LABELS[runningStep.node]}${roundLabel ? ` (${roundLabel})` : ""} (${runningStep.node})`;
+      const roundLabel = formatRoundLabel(runningStep.node, runningStep.round, t);
+      statusText = t("pipeline.runningStatus", {
+        done: doneCount,
+        total: totalCount,
+        label: t(NODE_LABEL_KEYS[runningStep.node]),
+        round: roundLabel ? ` (${roundLabel})` : "",
+        node: runningStep.node,
+      });
     } else {
-      statusText = `Đang khởi tạo luồng kiểm chứng SSE (${doneCount}/${totalCount})…`;
+      statusText = t("pipeline.initStatus", { done: doneCount, total: totalCount });
     }
   } else if (state.phase === "completed") {
     const duration = formatDurationMs(state.totalDurationMs);
-    statusText = `Đã hoàn tất ${doneCount}/${totalCount} bước LangGraph · ${engineLabel}${duration ? ` · ${duration}` : ""}`;
+    statusText = t("pipeline.completedStatus", {
+      done: doneCount,
+      total: totalCount,
+      engine: engineLabel,
+      duration: duration ? ` · ${duration}` : "",
+    });
   } else if (state.phase === "cancelled") {
-    statusText = `Đã hủy tiến trình kiểm chứng (${doneCount}/${totalCount} bước hoàn tất)`;
+    statusText = t("pipeline.cancelledStatus", { done: doneCount, total: totalCount });
   } else {
-    statusText = `Tiến trình kiểm chứng gặp lỗi (${doneCount}/${totalCount} bước hoàn tất)`;
+    statusText = t("pipeline.failedStatus", { done: doneCount, total: totalCount });
   }
 
   const pulseClass =
@@ -107,7 +120,7 @@ export function PipelineStepper({
     <section
       className={`glass-surface sse-panel${expanded ? "" : " collapsed"}`}
       data-testid="pipeline-stepper"
-      aria-label="Tiến trình kiểm chứng LangGraph"
+      aria-label={t("pipeline.stepperAria")}
       aria-live="polite"
     >
       <div className="sse-header">
@@ -125,14 +138,14 @@ export function PipelineStepper({
           aria-expanded={expanded}
           onClick={() => setExpanded((prev) => !prev)}
         >
-          {expanded ? "Thu gọn" : "Xem tiến trình"}
+          {expanded ? t("pipeline.collapse") : t("pipeline.expand")}
         </button>
       </div>
 
       {expanded && (
         <div className="sse-steps-grid">
           {state.steps.map((step) => {
-            const roundLabel = formatRoundLabel(step.node, step.round);
+            const roundLabel = formatRoundLabel(step.node, step.round, t);
             const duration = formatDurationMs(step.durationMs);
             const nodeCls =
               step.status === "ok"
@@ -149,16 +162,16 @@ export function PipelineStepper({
 
             const statusDetail =
               step.status === "ok"
-                ? [roundLabel, duration].filter(Boolean).join(" · ") || "xong"
+                ? [roundLabel, duration].filter(Boolean).join(" · ") || t("pipeline.stepDone")
                 : step.status === "running"
-                  ? roundLabel || "đang chạy"
+                  ? roundLabel || t("pipeline.stepRunning")
                   : step.status === "skipped"
-                    ? "bỏ qua"
+                    ? t("pipeline.stepSkipped")
                     : step.status === "cancelled"
-                      ? "đã hủy"
+                      ? t("pipeline.stepCancelled")
                       : step.status === "failed"
-                        ? "lỗi"
-                        : "chờ";
+                        ? t("pipeline.stepFailed")
+                        : t("pipeline.stepWaiting");
 
             return (
               <div key={step.node} className={styles.card}>
@@ -166,7 +179,7 @@ export function PipelineStepper({
                   data-testid={`step-${step.node}`}
                   data-status={step.status}
                   className={`sse-node ${nodeCls} ${styles.node}`}
-                  title={`${NODE_LABELS[step.node]}${step.message ? ` — ${step.message}` : ""}`}
+                  title={`${t(NODE_LABEL_KEYS[step.node])}${step.message ? ` — ${step.message}` : ""}`}
                 >
                   <span className="sse-node-left">
                     <StepIcon status={step.status} />
@@ -186,9 +199,9 @@ export function PipelineStepper({
         <div
           className="warnings-list"
           data-testid="stepper-warnings"
-          aria-label="Cảnh báo trong quá trình chạy"
+          aria-label={t("pipeline.warningsAria")}
         >
-          <span className="field-label">Cảnh báo ({warnings.length})</span>
+          <span className="field-label">{t("pipeline.warningsTitle", { count: warnings.length })}</span>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "6px" }}>
             {warnings.map((warning) => (
               <li key={warning.key} className="warning-row" role="status">
@@ -208,9 +221,9 @@ export function PipelineStepper({
           className="notices-list"
           data-testid="stepper-notices"
         >
-          <span className="field-label">Lưu ý ({notices.length})</span>
+          <span className="field-label">{t("pipeline.noticesTitle", { count: notices.length })}</span>
           <ul
-            aria-label="Lưu ý trong quá trình chạy"
+            aria-label={t("pipeline.noticesAria")}
             style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "6px" }}
           >
             {notices.map((notice) => (

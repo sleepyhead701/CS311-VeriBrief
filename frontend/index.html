@@ -18,6 +18,10 @@
           if (meta) {
             meta.setAttribute("content", resolved === "dark" ? "#141619" : "#FAF9F5");
           }
+          var storedLang = window.localStorage.getItem("veribrief-lang");
+          if (storedLang === "en") {
+            document.documentElement.lang = "en";
+          }
         } catch (_) {
           document.documentElement.setAttribute("data-theme", "light");
         }

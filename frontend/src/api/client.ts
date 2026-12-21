@@ -7,6 +7,7 @@ import type {
   AnnotationFeedback,
   AnnotationInput,
   BriefRequest,
+  BriefResult,
   BriefStreamFrame,
   ByokConfig,
   ByokProbeResult,
@@ -26,6 +27,9 @@ import type {
   RetrieveRequest,
   RetrieveResponse,
   RunPage,
+  SavedArticle,
+  SavedArticlesResponse,
+  ShareLink,
   StorageStatus,
 } from "./types.ts";
 
@@ -593,4 +597,117 @@ export async function getMyRunDetail(
   }
 
   return (await response.json()) as PersonalRunDetail;
+}
+
+export async function getMySaved(
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<SavedArticlesResponse> {
+  const headers = new Headers({ Accept: "application/json" });
+  attachAuthHeader(headers, accessToken);
+  const response = await fetch("/api/me/saved", {
+    method: "GET",
+    headers,
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return (await response.json()) as SavedArticlesResponse;
+}
+
+export async function saveMyArticle(
+  accessToken: string,
+  articleId: string,
+  signal?: AbortSignal,
+): Promise<SavedArticle> {
+  const headers = new Headers({ Accept: "application/json" });
+  attachAuthHeader(headers, accessToken);
+  const response = await fetch(`/api/me/saved/${encodeURIComponent(articleId)}`, {
+    method: "POST",
+    headers,
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return (await response.json()) as SavedArticle;
+}
+
+export async function unsaveMyArticle(
+  accessToken: string,
+  articleId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const headers = new Headers({ Accept: "application/json" });
+  attachAuthHeader(headers, accessToken);
+  const response = await fetch(`/api/me/saved/${encodeURIComponent(articleId)}`, {
+    method: "DELETE",
+    headers,
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+}
+
+export async function createMyShare(
+  runId: string,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ShareLink> {
+  const headers = new Headers({ Accept: "application/json" });
+  attachAuthHeader(headers, accessToken);
+  const response = await fetch(`/api/me/runs/${encodeURIComponent(runId)}/share`, {
+    method: "POST",
+    headers,
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return (await response.json()) as ShareLink;
+}
+
+export async function deleteMyShare(
+  runId: string,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const headers = new Headers({ Accept: "application/json" });
+  attachAuthHeader(headers, accessToken);
+  const response = await fetch(`/api/me/runs/${encodeURIComponent(runId)}/share`, {
+    method: "DELETE",
+    headers,
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+}
+
+export async function getSharedBrief(
+  shareToken: string,
+  signal?: AbortSignal,
+): Promise<BriefResult> {
+  const response = await fetch(`/api/share/${encodeURIComponent(shareToken)}`, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+    credentials: "omit",
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseApiError(response);
+  }
+
+  return (await response.json()) as BriefResult;
 }

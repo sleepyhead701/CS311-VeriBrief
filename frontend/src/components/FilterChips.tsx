@@ -1,6 +1,7 @@
 import { ChevronDown, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useI18n } from "../lib/i18n.ts";
 
 interface FilterChipsProps {
   children: ReactNode;
@@ -19,6 +20,7 @@ interface ChipLayout {
 export function FilterChips({
   children, interests, excludes, onRemoveInterest, onRemoveExclude,
 }: FilterChipsProps) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [layout, setLayout] = useState<ChipLayout | null>(null);
   const flowRef = useRef<HTMLDivElement>(null);
@@ -114,7 +116,7 @@ export function FilterChips({
       <button
         type="button"
         className="topic-chip-remove"
-        aria-label={(excluded ? "Gỡ từ khóa loại trừ " : "Gỡ chủ đề quan tâm ") + tag}
+        aria-label={t(excluded ? "personalize.removeExcludeAria" : "personalize.removeInterestAria", { tag })}
         onClick={() => excluded ? onRemoveExclude(index - interests.length) : onRemoveInterest(index)}
       >
         <X size={13} aria-hidden="true" />
@@ -131,12 +133,12 @@ export function FilterChips({
             type="button"
             className="chips-toggle-btn"
             data-testid="toggle-filter-chips-btn"
-            aria-label={expanded ? "Thu gọn thẻ lọc" : "Hiện thêm " + hiddenCount + " thẻ lọc"}
+            aria-label={expanded ? t("personalize.chipsCollapseAria") : t("personalize.chipsExpandAria", { count: hiddenCount })}
             aria-expanded={expanded}
             aria-controls="chips-collapse-box"
             onClick={() => setExpanded((previous) => !previous)}
           >
-            <span>{expanded ? "Thu gọn" : "+" + hiddenCount}</span>
+            <span>{expanded ? t("personalize.chipsCollapse") : "+" + hiddenCount}</span>
             <ChevronDown size={14} className="chips-toggle-chevron" aria-hidden="true" />
           </button>
         )}
@@ -151,9 +153,7 @@ export function FilterChips({
           {interests.map((tag, index) => renderChip(tag, false, index))}
           {excludes.map((tag, index) => renderChip(tag, true, interests.length + index))}
           {total === 0 && (
-            <span className="feed-domain">
-              Chưa chọn bộ lọc nào — vui lòng chọn ít nhất 1 chủ đề quan tâm trước khi tổng hợp.
-            </span>
+            <span className="feed-domain">{t("personalize.chipsEmpty")}</span>
           )}
         </div>
       </div>

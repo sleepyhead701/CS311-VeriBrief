@@ -1,4 +1,4 @@
-import { Check, Copy, Download, FileCode2 } from "lucide-react";
+import { Check, Copy, Download, FileCode2, Share2 } from "lucide-react";
 import { useState } from "react";
 import type { BriefResult } from "../api/types.ts";
 import {
@@ -10,13 +10,17 @@ import {
   markdownFilename,
   serializeExportJson,
 } from "../lib/export.ts";
+import { useI18n } from "../lib/i18n.ts";
+import { shareBrief } from "../lib/share.ts";
 
 interface ExportToolbarProps {
   result: BriefResult;
+  hideShare?: boolean;
   onNotify?: (message: string) => void;
 }
 
-export function ExportToolbar({ result, onNotify }: ExportToolbarProps) {
+export function ExportToolbar({ result, hideShare = false, onNotify }: ExportToolbarProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const exportEnabled = canExportBrief(result);
 
@@ -26,10 +30,10 @@ export function ExportToolbar({ result, onNotify }: ExportToolbarProps) {
     const ok = await copyTextToClipboard(markdown);
     if (ok) {
       setCopied(true);
-      onNotify?.("Đã sao chép bản tin Markdown đã xác minh.");
+      onNotify?.(t("export.copySuccessToast"));
       window.setTimeout(() => setCopied(false), 2000);
     } else {
-      onNotify?.("Trình duyệt không hỗ trợ sao chép tự động — hãy dùng nút Tải .md.");
+      onNotify?.(t("export.copyFallbackToast"));
     }
   };
 
@@ -37,36 +41,42 @@ export function ExportToolbar({ result, onNotify }: ExportToolbarProps) {
     if (!exportEnabled) return;
     const filename = markdownFilename(result.run_id);
     downloadTextFile(filename, getExportMarkdown(result), "text/markdown;charset=utf-8");
-    onNotify?.(`Đang tải xuống ${filename}`);
+    onNotify?.(t("export.downloadingToast", { filename }));
   };
 
   const handleDownloadJson = () => {
     if (!exportEnabled) return;
     const filename = jsonFilename(result.run_id);
     downloadTextFile(filename, serializeExportJson(result), "application/json;charset=utf-8");
-    onNotify?.(`Đang tải xuống ${filename}`);
+    onNotify?.(t("export.downloadingToast", { filename }));
+  };
+
+  const handleShareBrief = async () => {
+    if (!exportEnabled) return;
+    const outcome = await shareBrief(result);
+    if (outcome === "copied") {
+      onNotify?.(t("share.copiedBriefToast"));
+    } else if (outcome === "failed") {
+      onNotify?.(t("share.failedToast"));
+    }
   };
 
   return (
     <div
       className="export-group"
       data-testid="export-toolbar"
-      aria-label="Xuất bản tin đã kiểm chứng"
+      aria-label={t("export.toolbarAria")}
     >
       <button
         type="button"
         className="btn btn-sm"
         data-testid="export-copy-md"
         disabled={!exportEnabled}
-        title={
-          exportEnabled
-            ? "Sao chép bản tin Markdown đã kiểm chứng"
-            : "Bản tin chưa qua kiểm chứng không thể xuất"
-        }
+        title={exportEnabled ? t("export.copyMdTitle") : t("export.disabledTitle")}
         onClick={() => void handleCopyMarkdown()}
       >
         {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-        <span>{copied ? "Đã sao chép" : "Sao chép Markdown"}</span>
+        <span>{copied ? t("common.copied") : t("export.copyMd")}</span>
       </button>
 
       <button
@@ -77,7 +87,7 @@ export function ExportToolbar({ result, onNotify }: ExportToolbarProps) {
         onClick={handleDownloadMarkdown}
       >
         <Download size={14} aria-hidden="true" />
-        <span>Tải .md</span>
+        <span>{t("export.downloadMd")}</span>
       </button>
 
       <button
@@ -88,8 +98,31 @@ export function ExportToolbar({ result, onNotify }: ExportToolbarProps) {
         onClick={handleDownloadJson}
       >
         <FileCode2 size={14} aria-hidden="true" />
-        <span>Tải .json</span>
+        <span>{t("export.downloadJson")}</span>
       </button>
+
+      {!hideShare && (
+        <>
+          <button
+            type="button"
+            className="btn btn-sm"
+            data-testid="export-share-btn"
+            disabled={!exportEnabled}
+            aria-label={t("share.briefAria")}
+            title={exportEnabled ? t("share.briefAria") : t("share.briefDisabledReason")}
+            aria-describedby={!exportEnabled ? "export-share-disabled-reason" : undefined}
+            onClick={() => void handleShareBrief()}
+          >
+            <Share2 size={14} aria-hidden="true" />
+            <span>{t("share.button")}</span>
+          </button>
+          {!exportEnabled && (
+            <span id="export-share-disabled-reason" className="sr-only">
+              {t("share.briefDisabledReason")}
+            </span>
+          )}
+        </>
+      )}
     </div>
   );
 }

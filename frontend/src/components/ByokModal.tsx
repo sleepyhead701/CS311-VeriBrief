@@ -5,6 +5,8 @@ import { ApiError, probeByok } from "../api/client.ts";
 import { MODEL_ID_RE, modelIdForLabel } from "../lib/llmProviders.ts";
 import { isAbortError } from "../api/sse.ts";
 import type { ByokConfig } from "../api/types.ts";
+import { useI18n } from "../lib/i18n.ts";
+import type { TranslateFn } from "../lib/i18n.ts";
 import { formatErrorMessage, formatProbeResult } from "../lib/messages.ts";
 
 interface ByokModalProps {
@@ -22,23 +24,23 @@ const FOCUSABLE_SELECTOR =
 
 const PRINTABLE_ASCII_RE = /^[\x20-\x7E]{16,512}$/;
 
-function validateByokDraft(draft: ByokConfig, requireKey: boolean): string | null {
+function validateByokDraft(draft: ByokConfig, requireKey: boolean, t: TranslateFn): string | null {
   const key = draft.apiKey.trim();
   const baseUrl = draft.baseUrl?.trim() ?? "";
   const model = draft.model?.trim() ?? "";
 
   if (key.length === 0) {
     if (requireKey) {
-      return "Vui lòng nhập X-LLM-Api-Key (16–512 ký tự ASCII in được).";
+      return t("byok.validation.keyRequired");
     }
     if (baseUrl.length > 0 || model.length > 0) {
-      return "Hãy nhập khóa API để dùng Base URL hoặc mã mô hình đã nhập, hoặc chọn cấu hình của máy chủ.";
+      return t("byok.validation.keyNeededForUrlOrModel");
     }
     return null;
   }
 
   if (!PRINTABLE_ASCII_RE.test(key)) {
-    return "API Key phải gồm 16–512 ký tự ASCII in được (không chứa dấu tiếng Việt hoặc ký tự điều khiển).";
+    return t("byok.validation.keyInvalidChars");
   }
 
   if (baseUrl.length > 0) {
@@ -52,15 +54,15 @@ function validateByokDraft(draft: ByokConfig, requireKey: boolean): string | nul
       const allowedProtocol =
         parsed.protocol === "https:" || (parsed.protocol === "http:" && isLocal);
       if (!allowedProtocol || parsed.username || parsed.password || parsed.search || parsed.hash) {
-        return "Base URL phải dùng HTTPS (hoặc HTTP chỉ cho localhost) và không chứa thông tin đăng nhập, query hay fragment.";
+        return t("byok.validation.baseUrlProtocol");
       }
     } catch {
-      return "Base URL không phải địa chỉ hợp lệ (ví dụ: https://api.openai.com/v1).";
+      return t("byok.validation.baseUrlInvalid");
     }
   }
 
   if (model.length > 0 && !MODEL_ID_RE.test(model)) {
-    return "Tên Model chỉ chứa ký tự chữ, số hoặc . _ : / - (tối đa 100 ký tự).";
+    return t("byok.validation.modelInvalid");
   }
 
   return null;
@@ -75,6 +77,7 @@ export function ByokModal({
   returnFocusRef,
   fallbackFocusRef,
 }: ByokModalProps) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<"server" | "byok">(
     value.apiKey.trim().length > 0 ? "byok" : "server",
   );
@@ -192,7 +195,7 @@ export function ByokModal({
 
   const handleProbe = async () => {
     const draft = readDraft();
-    const validationError = validateByokDraft(draft, true);
+    const validationError = validateByokDraft(draft, true, t);
     if (validationError) {
       setError(validationError);
       setProbeFeedback(null);
@@ -210,13 +213,13 @@ export function ByokModal({
     try {
       const response = await probeByok(draft, controller.signal);
       if (probeAbortRef.current !== controller || controller.signal.aborted) return;
-      setProbeFeedback(formatProbeResult(response));
+      setProbeFeedback(formatProbeResult(response, t));
     } catch (err: unknown) {
       if (probeAbortRef.current !== controller || controller.signal.aborted || isAbortError(err)) return;
       const msg =
         err instanceof ApiError
-          ? formatErrorMessage(err.code, err.message, true)
-          : "Không thể gửi yêu cầu kiểm tra kết nối tới /api/byok/probe.";
+          ? formatErrorMessage(err.code, err.message, true, null, t)
+          : t("byok.probeRequestError");
       setProbeFeedback({ ok: false, message: msg });
     } finally {
       if (probeAbortRef.current === controller) {
@@ -238,7 +241,7 @@ export function ByokModal({
     }
 
     const draft = readDraft();
-    const validationError = validateByokDraft(draft, true);
+    const validationError = validateByokDraft(draft, true, t);
     if (validationError) {
       setError(validationError);
       return;
@@ -315,21 +318,21 @@ export function ByokModal({
         <div className="article-meta-row">
           <div>
             <h2 className="source-doc-title" id="byok-modal-title">
-              Mô hình AI truy xuất &amp; kiểm chứng
+              {t("byok.modalTitle")}
             </h2>
             <p className="feed-desc">
-              Dùng cấu hình AI của máy chủ VeriBrief hoặc dùng khóa API riêng cho phiên này.
+              {t("byok.modalDesc")}
             </p>
           </div>
           <button
             type="button"
             className="btn btn-sm btn-ghost"
             data-testid="byok-close-btn"
-            aria-label="Đóng hộp thoại cấu hình AI"
+            aria-label={t("byok.closeAria")}
             onClick={onClose}
           >
             <X size={16} aria-hidden="true" />
-            <span>Đóng</span>
+            <span>{t("common.close")}</span>
           </button>
         </div>
 
@@ -347,10 +350,10 @@ export function ByokModal({
           <span className="engine-radio" aria-hidden="true" />
           <span>
             <strong style={{ display: "block", fontSize: "14px" }}>
-              AI máy chủ
+              {t("byok.serverTitle")}
             </strong>
             <span className="feed-desc">
-              Xử lý theo cấu hình của máy chủ VeriBrief.
+              {t("byok.serverDesc")}
             </span>
           </span>
         </button>
@@ -369,10 +372,9 @@ export function ByokModal({
         >
           <span className="engine-radio" aria-hidden="true" />
           <span>
-            <strong style={{ display: "block", fontSize: "14px" }}>Dùng Key riêng (BYOK)</strong>
+            <strong style={{ display: "block", fontSize: "14px" }}>{t("byok.byokTitle")}</strong>
             <span className="feed-desc">
-              Kết nối endpoint OpenAI-compatible của bạn qua header X-LLM-Api-Key, X-LLM-Base-URL,
-              X-LLM-Model.
+              {t("byok.byokDesc")}
             </span>
           </span>
         </button>
@@ -380,13 +382,11 @@ export function ByokModal({
         {mode === "byok" && (
           <div className="byok-fields" data-testid="byok-fields">
             <p className="byok-note">
-              An toàn tuyệt đối: Khóa API chỉ lưu tạm trong bộ nhớ RAM của phiên trình duyệt hiện
-              tại — không bao giờ ghi xuống bộ nhớ trình duyệt, cookie, cơ sở dữ liệu hay nhật ký
-              máy chủ.
+              {t("byok.memoryNote")}
             </p>
 
             <div className="dev-field">
-              <label htmlFor="byok-base-url">X-LLM-Base-URL (tùy chọn)</label>
+              <label htmlFor="byok-base-url">{t("byok.baseUrlLabel")}</label>
               <input
                 id="byok-base-url"
                 name="byok-base-url"
@@ -406,7 +406,7 @@ export function ByokModal({
             </div>
 
             <div className="dev-field">
-              <label htmlFor="byok-model">X-LLM-Model (tùy chọn)</label>
+              <label htmlFor="byok-model">{t("byok.modelLabel")}</label>
               <input
                 id="byok-model"
                 name="byok-model"
@@ -426,7 +426,7 @@ export function ByokModal({
             </div>
 
             <div className="dev-field">
-              <label htmlFor="byok-api-key">X-LLM-Api-Key (chỉ trong RAM)</label>
+              <label htmlFor="byok-api-key">{t("byok.apiKeyLabel")}</label>
               <div className="byok-key-wrap">
                 {/* FE-01: Strictly uncontrolled input (no value/defaultValue attribute) */}
                 <input
@@ -450,7 +450,7 @@ export function ByokModal({
                   type="button"
                   className="byok-eye-btn"
                   data-testid="byok-toggle-visibility"
-                  aria-label={showKey ? "Ẩn API Key" : "Hiện API Key"}
+                  aria-label={showKey ? t("byok.hideKeyAria") : t("byok.showKeyAria")}
                   onClick={() => setShowKey((prev) => !prev)}
                 >
                   {showKey ? (
@@ -475,7 +475,7 @@ export function ByokModal({
                 ) : (
                   <PlugZap size={14} aria-hidden="true" />
                 )}
-                <span>{probing ? "Đang kiểm tra…" : "Kiểm tra kết nối API"}</span>
+                <span>{probing ? t("byok.probing") : t("byok.probeBtn")}</span>
               </button>
 
               <button
@@ -485,7 +485,7 @@ export function ByokModal({
                 onClick={handleClear}
               >
                 <Trash2 size={14} aria-hidden="true" />
-                <span>Xóa khóa</span>
+                <span>{t("byok.clearBtn")}</span>
               </button>
             </div>
 
@@ -510,22 +510,22 @@ export function ByokModal({
 
         {clearedNotice && (
           <p role="status" aria-live="polite" className="probe-result ok">
-            Đã xóa thông tin BYOK khỏi bộ nhớ phiên. Đã trở về cấu hình của máy chủ.
+            {t("byok.clearedNotice")}
           </p>
         )}
 
         <div className="article-meta-row">
           <span className="feed-domain" data-testid="byok-mode-summary">
             {mode === "byok"
-              ? ["Đang chọn: BYOK", modelIdForLabel(model), "Chỉ lưu trong RAM"].filter(Boolean).join(" · ")
-              : "Đang chọn cấu hình AI của máy chủ"}
+              ? [t("byok.summaryByokPrefix"), modelIdForLabel(model), t("byok.summaryByokRam")].filter(Boolean).join(" · ")
+              : t("byok.summaryServer")}
           </span>
           <button
             type="submit"
             className="btn btn-primary btn-sm"
             data-testid="byok-save-btn"
           >
-            Áp dụng cấu hình
+            {t("byok.applyBtn")}
           </button>
         </div>
       </form>

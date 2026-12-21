@@ -7,6 +7,8 @@ import type {
   ProfileInput,
   SourceKind,
 } from "../api/types.ts";
+import { localeForLang, translate } from "./i18n.ts";
+import type { Lang, MessageKey } from "./i18n.ts";
 import type { FollowedSource, ProfileDetails } from "./presets.ts";
 
 export const MAX_SELECTED_ARTICLES = 10;
@@ -38,18 +40,19 @@ export const DEFAULT_DISCOVER_PROFILE: ProfileDetails = {
 
 export interface TopicPillMeta {
   id: DiscoverTopic;
+  labelKey: MessageKey;
   label: string;
   testId: string;
 }
 
 export const DISCOVER_TOPIC_PILLS: readonly TopicPillMeta[] = [
-  { id: "for_you", label: "Dành cho bạn", testId: "topic-pill-for_you" },
-  { id: "all", label: "Tất cả", testId: "topic-pill-all" },
-  { id: "ai_llm", label: "AI & LLM", testId: "topic-pill-ai_llm" },
-  { id: "systems", label: "Hệ thống", testId: "topic-pill-systems" },
-  { id: "security", label: "Bảo mật", testId: "topic-pill-security" },
-  { id: "open_source", label: "Mã nguồn mở", testId: "topic-pill-open_source" },
-  { id: "arxiv", label: "arXiv", testId: "topic-pill-arxiv" },
+  { id: "for_you", labelKey: "topic.for_you", label: "Dành cho bạn", testId: "topic-pill-for_you" },
+  { id: "all", labelKey: "topic.all", label: "Tất cả", testId: "topic-pill-all" },
+  { id: "ai_llm", labelKey: "topic.ai_llm", label: "AI & LLM", testId: "topic-pill-ai_llm" },
+  { id: "systems", labelKey: "topic.systems", label: "Hệ thống", testId: "topic-pill-systems" },
+  { id: "security", labelKey: "topic.security", label: "Bảo mật", testId: "topic-pill-security" },
+  { id: "open_source", labelKey: "topic.open_source", label: "Mã nguồn mở", testId: "topic-pill-open_source" },
+  { id: "arxiv", labelKey: "topic.arxiv", label: "arXiv", testId: "topic-pill-arxiv" },
 ];
 
 export interface ServerSourceOption {
@@ -149,30 +152,49 @@ export function buildArticleIdsBriefRequest(params: {
   };
 }
 
-export function formatRelativeTimeVi(iso: string | null | undefined, nowMs = Date.now()): string {
-  if (!iso) return "Không rõ thời gian";
+const RELATIVE_FORMATTERS: Record<Lang, Intl.RelativeTimeFormat> = {
+  vi: new Intl.RelativeTimeFormat("vi-VN", { numeric: "auto" }),
+  en: new Intl.RelativeTimeFormat("en-US", { numeric: "auto" }),
+};
+
+const SHORT_TIME_FORMATTERS: Record<Lang, Intl.DateTimeFormat> = {
+  vi: new Intl.DateTimeFormat(localeForLang("vi"), {
+    hour: "2-digit",
+    minute: "2-digit",
+  }),
+  en: new Intl.DateTimeFormat(localeForLang("en"), {
+    hour: "2-digit",
+    minute: "2-digit",
+  }),
+};
+
+export function formatRelativeTime(
+  iso: string | null | undefined,
+  lang: Lang = "vi",
+  nowMs = Date.now(),
+): string {
+  if (!iso) return translate(lang, "common.unknownTime");
   const parsed = new Date(iso).getTime();
   if (Number.isNaN(parsed)) return iso;
   const diffSec = Math.floor((nowMs - parsed) / 1000);
-  if (diffSec < 60) return "Vừa xong";
+  if (diffSec < 60) return translate(lang, "discover.justNow");
+  const rtf = RELATIVE_FORMATTERS[lang];
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} phút trước`;
+  if (diffMin < 60) return rtf.format(-diffMin, "minute");
   const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours} giờ trước`;
+  if (diffHours < 24) return rtf.format(-diffHours, "hour");
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return `${diffDays} ngày trước`;
+  if (diffDays < 30) return rtf.format(-diffDays, "day");
   const diffMonths = Math.floor(diffDays / 30);
-  return `${diffMonths} tháng trước`;
+  return rtf.format(-diffMonths, "month");
 }
 
-const shortTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-export function formatShortTimeVi(iso: string | null | undefined): string {
+export function formatShortTime(
+  iso: string | null | undefined,
+  lang: Lang = "vi",
+): string {
   if (!iso) return "";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return shortTimeFormatter.format(date);
+  return SHORT_TIME_FORMATTERS[lang].format(date);
 }
