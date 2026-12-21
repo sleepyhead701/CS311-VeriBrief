@@ -45,7 +45,7 @@
 | 409 | `run_not_shareable` | `POST /api/me/runs/{run_id}/share` cho phiên không phải `workspace="user"`, `status="completed"`, `options.verify=true` (§16) |
 | 413 | `payload_too_large` | Body > 4 MB, file > 1 MB, or legacy input counts above §2 limits |
 | 415 | `unsupported_media_type` | Upload not `.txt`/`.md` or MIME not `text/plain`/`text/markdown` |
-| 422 | `invalid_request` | Schema/constraint violation (field path in `message`), including a `BriefRequest.article_ids` entry that is unknown, expired, demo, future-dated, filtered out or not visible (§3.1, before streaming) |
+| 422 | `invalid_request` | Schema/constraint violation (field path in `message`), including a `BriefRequest.article_ids` entry that is unknown, expired (except the caller's own saved articles, §15.3), demo, future-dated, filtered out or not visible (§3.1, before streaming); an `article_id` path on `/api/me/saved/*` that is not an `ArticleId` (§15) |
 | 422 | `invalid_encoding` | Upload/paste is not valid UTF-8 |
 | 422 | `no_articles` | Ingestion produced zero valid articles (stream: `stage: "ingest"`) |
 | 502 | `provider_error` | `POST /api/retrieve` only: LLM credentials resolved and every eligible provider failed the rerank call; the envelope has `error_kind` and `stage: "rerank"` (§14) |
@@ -199,7 +199,8 @@ stream with the chosen IDs. The stream has no `query` field.
 - `services` loads the articles before the first SSE byte, from the `Repository` scope the stream already uses
   (`veribrief_reader` anonymously, `user` with a valid Bearer token, local SQLite or Memory without `DATABASE_URL`),
   through `Repository.articles("live")`. Each ID must be visible to the caller, `dataset = "live"`, not `is_demo`,
-  not expired, `published_at <= now`, and pass `allowed_for_profile(article, profile)` for the request `profile`
+  not expired (Phase 9: a signed-in caller's own saved articles are exempt from this one check, §15.3),
+  `published_at <= now`, and pass `allowed_for_profile(article, profile)` for the request `profile`
   after source-ID normalisation (§13.1). Exclusions and filters still apply (out-of-circle invariant, §5).
   An explicit Dev `options.as_of` moves the future-date cutoff to the earlier of `as_of` and the request time.
 - **`options.days` is not applied to `article_ids`:** TTL already bounds stored articles, and a Search hit may be
@@ -694,7 +695,7 @@ Khi chưa cấu hình `DATABASE_URL`, luồng ẩn danh vẫn dùng kho cục b�
 | `GET /api/me/sources` | — | `200 list[Source]`; các nguồn cá nhân |
 | `POST /api/me/sources` | `{kind, locator, retention_hours?, name?, enabled?}` | `201 Source`; lưu theo `kind` và `locator`, giữ ID nếu nguồn đã tồn tại |
 | `DELETE /api/me/sources/{source_id}` | — | `204`; `source_id` là UUID |
-| `GET /api/me/runs?limit=&cursor=` | `limit` mặc định 20, từ 1 đến 100 | `200 {items: list[RunSummary], next_cursor: string \| null}` |
+| `GET /api/me/runs?limit=&cursor=` | `limit` mặc định 20, từ 1 đến 100 | `200 {items: list[RunSummary], next_cursor: string \| null}`; mỗi mục có thêm `share_path: string \| null` (Phase 9, §16) |
 | `GET /api/me/runs/{run_id}` | — | `200 BriefResult` khi hoàn tất, `200 RunSummary` ở các trạng thái còn lại; cả hai có thêm `share_path: string \| null` (Phase 9, §16) |
 | `GET /api/me/saved` | — | `200 {items: list[SavedArticle]}` (Phase 9, §15) |
 | `POST /api/me/saved/{article_id}` | — | `201 SavedArticle` khi mới lưu, `200 SavedArticle` khi đã lưu (§15) |
@@ -715,16 +716,17 @@ Nếu thao tác tăng số nguồn đang bật khi đã có ít nhất 10 nguồ
 hoặc xóa nguồn để giảm số nguồn đang bật. Khi tổng hợp, giao diện dùng 10 nguồn đang bật đầu tiên
 trong danh sách và hướng dẫn người dùng tắt bớt nguồn để chọn đúng nguồn muốn dùng.
 
-`RunSummary` gồm `run_id, created_at, status, supported_count, contradicted_count`. Lịch sử xếp theo
+`RunSummary` gồm `run_id, created_at, status, supported_count, contradicted_count` và, từ Phase 9, `share_path`. Lịch sử xếp theo
 `created_at desc, run_id desc`. Gửi nguyên `next_cursor` để lấy trang tiếp theo. Giá trị `null`
 đánh dấu trang cuối. Nếu bài nguồn không còn trong kho khi mở lại, `source_expired` là `true` và
 `source_sentences` là danh sách rỗng (§3.3).
 Hai tuyến lịch sử Người dùng chỉ phục vụ phiên thuộc không gian `user`. Chi tiết phiên Dev, phiên
 chưa kiểm chứng hoặc phiên cũ chưa ghi nguồn gốc trả `404 not_found`.
 
-`share_path` (Phase 9) chỉ có ở chi tiết `GET /api/me/runs/{run_id}`: `"/s/<token>"` khi phiên đang có liên kết
-chia sẻ, ngược lại `null`. Danh sách `GET /api/me/runs` không đổi. Kết quả SSE (§3.3) và bản xuất JSON không chứa trường
-này; giao diện phải bỏ `share_path` trước khi xuất JSON để token không lọt vào tệp tải xuống.
+`share_path` (Phase 9) có ở mỗi mục của `GET /api/me/runs` và ở chi tiết `GET /api/me/runs/{run_id}`:
+`"/s/<token>"` khi phiên đang có liên kết chia sẻ, ngược lại `null`. Danh sách lấy trường này bằng một
+`LEFT JOIN shared_runs` theo `run_id` (khóa duy nhất), không thêm truy vấn theo từng phiên. Kết quả SSE (§3.3) và bản
+xuất JSON (`services.export_json` lẫn giao diện) không chứa trường này, để token không lọt vào tệp tải xuống.
 
 ### 9.1 Đăng nhập OAuth (Phase 9, chỉ ở frontend)
 
@@ -842,7 +844,7 @@ sequenceDiagram
 | Share level A | Client only: Web Share API or clipboard; verified briefs share the existing Evidence-Gate Markdown (§6) |
 | Share level B | `POST/DELETE /api/me/runs/{run_id}/share`, public `GET /api/share/{token}` (§16), `shared_runs` (migration `0004_public_shares.sql`) |
 | i18n `vi` / `en` | Frontend only. API error `message` strings are unchanged; the UI maps `error.code` to its own dictionary and falls back to the server message for unknown codes |
-| Wire compatibility | Additive only: new routes, `share_path` on the owner run detail, two new `409` codes. Existing request/response schemas, SSE frames and `BriefResult` are unchanged |
+| Wire compatibility | Additive only: new routes, `share_path` on the owner run list items and run detail, two new `409` codes. Existing request/response schemas, SSE frames and `BriefResult` are unchanged |
 
 ## 12. Open Questions
 
@@ -850,8 +852,15 @@ sequenceDiagram
    scope here (API exposes `run_mode`).
 2. `POST /api/retrieve` is public and spends one Server AI rerank call per request (more only through failover).
    Phase 8 has no per-IP rate limit. Add one (for example a Vercel firewall rule) before a broad launch.
-3. `GET /api/share/{token}` is public. Tokens carry 144 random bits, so guessing is not a practical threat, but each
+3. `GET /api/share/{token}` is public. Tokens carry 192 random bits, so guessing is not a practical threat, but each
    lookup opens a reader connection. Phase 9 adds no per-IP limit; cover it with the same firewall rule as item 2.
+4. `shared_runs` accepts inserts from role `authenticated`, which Supabase PostgREST also exposes. The insert policy
+   pins the shareability rule (completed, verified, `workspace = "user"`, own run, payload version 1), but it cannot
+   prove that the payload's claims equal the stored run. A user could publish edited claims under their own link;
+   `publish()` re-validates every quote against articles the reader can see, so only quotes citing non-visible
+   (expired or private) articles could be invented. Closing this fully needs backend-only writes (no `insert` grant to
+   `authenticated` and a privileged path or `security definer` function that copies `runs.payload`); out of scope for
+   Phase 9.
 
 ## 13. Discover Feed — `GET /api/discover` (**Phase 8**)
 
@@ -1181,7 +1190,8 @@ of scope. Storage rules: `docs/STORAGE_DESIGN.md` §1.6 and §2.
 
 Save eligibility (else `404 not_found`; the ID is never echoed): the article is visible to the caller (shared
 `owner_id IS NULL` or own), `is_demo = false` and `content_kind != "demo"`, `published_at <= now`, not expired, and its
-URL passes `is_safe_article_url`. An already-saved article returns `200` before these checks, so re-saving an expired
+URL passes `is_safe_article_url`. The repository checks all of these, URL safety included, **before** it inserts, so a
+rejected article never takes a slot. `GET /api/me/saved` also drops any entry whose URL is not safe. An already-saved article returns `200` before these checks, so re-saving an expired
 saved item is not an error. The 501st distinct save returns `409 saved_limit_reached`
 («Danh sách Xem sau đã đủ 500 bài. Hãy bỏ lưu bớt rồi thử lại.»); the limit is checked in the same write transaction.
 
@@ -1211,7 +1221,7 @@ verified brief at `/s/<token>`. Storage: `shared_runs` (migration `0004_public_s
 **Shareable run:** owned by the caller, `workspace = "user"`, `status = "completed"`, `options.verify = true`.
 BYOK and dev-option runs are stored with `workspace = "dev"` and are therefore never shareable.
 
-**Token:** `secrets.token_urlsafe(24)` (32 chars, `^[A-Za-z0-9_-]{32}$`, 144 random bits), stored as-is so the owner
+**Token:** `secrets.token_urlsafe(24)` (32 chars, `^[A-Za-z0-9_-]{32}$`, 192 random bits), stored as-is so the owner
 can display it again. The URL is a capability: anyone with it can read the brief until the owner revokes it.
 
 ### 16.1 Share payload (what becomes public)
@@ -1266,6 +1276,12 @@ Concurrent `POST`s for one run converge on one row (`run_id` is unique; the lose
 | `200` | `BriefResult` (§3.3) |
 | Errors | `404 not_found` («Liên kết chia sẻ không tồn tại hoặc đã bị thu hồi.») for invalid, unknown or revoked tokens; `503 storage_unavailable`. Never a demo fallback |
 
+Before building anything the service validates the stored row: `payload.version == 1`, `payload.run_mode` is
+`"local"` or `"byok"`, `payload.run` parses as `DigestRun`, and `run.status == "completed"`,
+`run.options.verify is true`, `run.workspace == "user"`. Any failure (including a malformed payload) returns the same
+`404 not_found` as an unknown token, never `422` or `500`, and never an unverified brief. The insert policy in
+`0004_public_shares.sql` enforces the same rule for rows written directly through PostgREST.
+
 The result is built with the history logic: `brief_result(run, reader.articles("live"), run_mode=payload.run_mode,
 allow_expired=True)`. Sources the reader can see now (shared, unexpired, live) carry `source_sentences`; every other
 source (expired, purged, or the owner's private paste/upload/web rows) has `source_expired: true` and
@@ -1277,5 +1293,9 @@ content changed after the run can no longer validate its quotes, and those claim
 `/s/<token>` is served by the existing SPA fallback in `vercel.json` (`/((?!api/).*)` → `/index.html`), and
 `/api/share/*` by the existing `/api/(.*)` rewrite. `App.tsx` matches `location.pathname` against
 `^/s/([A-Za-z0-9_-]{32})$` (no router dependency) and renders a read-only view: `SplitWorkbench` citations plus
-Export MD/JSON, with no account, BYOK, save or share actions. Source links use `rel="noopener noreferrer"` so the token
+Export MD/JSON, with no account, BYOK, save or share actions.
+
+Owner controls (create, copy, revoke) appear in two places: each `ProfileHistoryView` row, driven by `share_path` from
+`GET /api/me/runs`, and `ArticleDetailView` when the open result is the caller's own shareable run (opened from
+history, or the just-finished stream of a signed-in `workspace="user"`, verified run). Source links use `rel="noopener noreferrer"` so the token
 never leaves in a `Referer` header.

@@ -253,19 +253,21 @@ sequenceDiagram
         W-->>API: node frames via queue
         API-->>Browser: SSE run_started, node_started, node_finished, warning
     end
-    W-->>API: terminal frames (result + done, or error + done)
+    W-->>WB: terminal frames queued (result + done, or error + done)
     rect rgb(235, 242, 250)
-        Note over API,DB: Phase 3, save (user scope only)
-        API->>F: open new session
+        Note over WB,DB: Phase 3, save in stream_sse save() (user scope only)
+        WB->>F: open new session
         F->>DB: connect
-        API->>DB: save_run(public snapshot, workspace)
-        API->>F: close session
+        WB->>DB: save_run(public snapshot, workspace)
+        WB->>F: close session
         alt save fails
-            API-->>Browser: SSE error internal_error, done failed
+            WB-->>API: frames replaced by error internal_error + done failed
+            API-->>Browser: SSE error, done
         end
     end
+    WB-->>API: terminal frames
     API-->>Browser: SSE result, done
-    Note over API,DB: Cancel or deadline: the reader saves status cancelled in its own phase-3 session. Reader-scope runs skip phase 3.
+    Note over WB,DB: Cancel or deadline: stream_sse saves status cancelled in its own phase-3 session. Reader-scope runs skip phase 3.
 ```
 
 ### 4.3 Phase 9: saved articles and share links
@@ -275,7 +277,7 @@ flowchart LR
     subgraph Browser
         Card["DiscoverCard / ArticleDetailView<br/>Lưu · Chia sẻ"]
         Guest["localStorage veribrief-guest-saved<br/>max 50, no content"]
-        Hist["ProfileHistoryView<br/>Tạo / thu hồi liên kết"]
+        Hist["ProfileHistoryView rows + ArticleDetailView<br/>Tạo / sao chép / thu hồi liên kết"]
         Shared["/s/token read-only view"]
     end
     subgraph API["api/index.py"]
@@ -296,7 +298,7 @@ flowchart LR
     end
     Card -- signed in --> Saved --> SV --> CA
     Card -- guest --> Guest -. after sign-in, POST each .-> Saved
-    Hist --> Share --> SH
+    Hist -->|"share_path from GET /api/me/runs"| Share --> SH
     SH -- get_run, user scope --> RU
     SH -- create_share --> SR
     Shared --> Public --> RES
@@ -307,8 +309,9 @@ flowchart LR
 - Saved: one `saved` collection per user; saved rows survive TTL purge and stay verifiable for their saver only.
 - Share level A is client-only (Web Share API or clipboard; verified briefs share the Evidence-Gate Markdown).
   Level B copies a scrubbed `publish()` snapshot into `shared_runs`, so the anonymous reader role never needs access to
-  `runs`. The public view rebuilds `BriefResult` with the same history logic; sources the reader cannot see are
-  `source_expired`.
+  `runs`. The insert policy and the public read both re-check completed + verified + `workspace = "user"`, so an
+  unverified payload is never served. The public view rebuilds `BriefResult` with the same history logic; sources the
+  reader cannot see are `source_expired`.
 
 ### 4.4 Phase 9: OAuth and i18n (frontend only)
 

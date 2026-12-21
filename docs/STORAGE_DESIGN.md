@@ -67,7 +67,7 @@ class Repository(Protocol):
 | `articles(dataset)` | Returns rows visible to the owner (own + shared `owner_id IS NULL`), filtered by `dataset` (`"demo"`/`"live"`), excluding `published_at > now` and expired non-pinned rows (`expires_at <= now`). If an owned and a shared row share `Article.id`, the owned row wins (Pipeline raises on duplicate IDs). `dataset=None` = no dataset filter, CLI listing only; services/Pipeline always pass it. | Every run (`Pipeline.load`) |
 | `save_run(run)` | Upsert by `run_id`. `Pipeline` calls it exactly twice per run: at start (`status="running"`) and at the terminal state (`completed`/`failed`/`cancelled`); per-node progress goes over SSE, not storage (required `rag` change, P1-07). Stores the run JSON + summary columns (§4). | Every run |
 | `upsert_articles(articles, retention_hours)` | Insert or update on the per-origin key (§3); sets `expires_at` from `retention_hours` (`None` = the repository's bound retention, §2); never clears `is_pinned`. Returns the number of **newly inserted** rows (re-upserting the same batch returns `0`; cron reports `updated = len(batch) - inserted`). | Wave 1 paste/upload/web ingest; Wave 2 cron |
-| `purge_expired(now)` | Deletes rows with `expires_at <= now AND NOT is_pinned`; SQL adapters also skip rows referenced by `collection_articles` (`MemoryRepository` enforces `is_pinned` only until collections CRUD exists). Also deletes `crawl_cache` rows with `expires_at <= now` (not counted). Returns deleted article count. Atomic. Owner-bound repo: own rows only. **System scope (`owner_id=None`): all owners** (shared + user-owned). | Wave 1 retention TTL; Wave 2 cron |
+| `purge_expired(now)` | Deletes rows with `expires_at <= now AND NOT is_pinned`; every adapter also skips rows referenced by a saved entry (SQL: `collection_articles`; Memory: its saved map, Phase 9 §1.6). Also deletes `crawl_cache` rows with `expires_at <= now` (not counted). Returns deleted article count. Atomic. Owner-bound repo: own rows only. **System scope (`owner_id=None`): all owners** (shared + user-owned). | Wave 1 retention TTL; Wave 2 cron |
 | `list_profiles` / `upsert_profile` / `delete_profile` | Profile picker, editor, delete. Upsert key `(owner_id, Profile.id)`, including `Profile.filters`. No `get_profile`: run requests carry the full `Profile` inline and `DigestRun.profile` keeps the snapshot. | Wave 2 Auth (stored profiles) |
 | `list_sources` / `upsert_source` / `delete_source` | Personal source management + cron feed list. Owner-bound repo lists own + shared; system scope lists shared only. Key `(owner_id, kind, locator)`. | Wave 2 personalized sources + cron |
 | `get_crawl` / `get_crawls` / `put_crawl` | Read or update conditional fetch metadata (`ETag` / `Last-Modified`). `get_crawls` reads entries for a batch of URLs by canonical URL. `purge_expired` deletes stale entries. | Wave 2 cron (also Wave 1 URL crawl) |
@@ -75,7 +75,7 @@ class Repository(Protocol):
 | `get_run` / `list_runs(limit, cursor)` | History page and re-opening a past brief. Keyset pagination on `created_at desc, run_id desc`; `cursor` = last row's `(created_at, run_id)`. `owner_id` is constructor-bound (§1.3). | Wave 2 history |
 | `adlc_metrics(group_by, start, end)` | Owner's runs with `start <= created_at < end`, grouped by `prompt_version` or `pipeline_version`; each dict = `{version, runs, supported, contradicted, supported_ratio, avg_latency_ms}` from `supported_count`, `contradicted_count`, `duration_ms`. | Wave 2 ADLC dashboard |
 
-Deliberately **not** in the Protocol: CRUD for `collections` (no Wave 1/Wave 2 feature writes them yet).
+Deliberately **not** in the Protocol: generic CRUD for named `collections`. Phase 9 adds only the single `saved` collection through `saved_articles` / `save_article` / `unsave_article` (§1.6).
 
 Core model deltas this requires (added to `core/models.py` by the implementing task, `Record` / `extra="forbid"`):
 
@@ -201,6 +201,9 @@ class Repository(Protocol):
 
     # --- share links; owner-bound except shared_payload ---
     def get_share(self, run_id: str) -> ShareRecord | None: ...
+    def list_runs_with_share(
+        self, limit: int, cursor: tuple[datetime, str] | None = None, *, workspace: RunWorkspace | None = None
+    ) -> list[tuple[DigestRun, str | None]]: ...   # (run, share token or None)
     def create_share(self, run_id: str, token: str, payload: dict) -> tuple[ShareRecord, bool]: ...
     def delete_share(self, run_id: str) -> bool: ...
     def shared_payload(self, token: str) -> dict | None: ...
@@ -211,9 +214,10 @@ Semantics (all keyed by the public `Article.id` / `run_id`; `article_uid` never 
 | Method | Rule |
 |---|---|
 | `saved_articles(limit)` | The bound owner's entries in collection `saved`, `saved_at desc, article_id asc`, at most `limit`. No expiry filter; `expired` is computed. If two saved rows share one `article_id` (shared row and own row), the owned row wins, as in `articles()`. |
-| `save_article(article_id, limit=)` | One write transaction. (1) An existing saved entry for `article_id` → return `(entry, False)`, even if expired. (2) Pick the visible row by `article_id`, owned before shared, that is live (`not is_demo`, `content_kind <> 'demo'`), `published_at <= now` and not expired; none → `LookupError`. (3) Count the owner's saved rows; `>= limit` → `SavedLimitReached`. (4) `insert into collections (id, owner_id, name, created_at) ... on conflict (owner_id, name) do nothing`, read its `id`, insert the join row with `added_at = now` (`on conflict do nothing`). Return `(entry, True)`. URL safety is checked by the service. |
+| `save_article(article_id, limit=)` | One write transaction. (1) An existing saved entry for `article_id` → return `(entry, False)`, even if expired. (2) Pick the visible row by `article_id`, owned before shared, that is live (`not is_demo`, `content_kind <> 'demo'`), `published_at <= now` and not expired; none → `LookupError`. (3) Count the owner's saved rows; `>= limit` → `SavedLimitReached`. (4) `insert into collections (id, owner_id, name, created_at) ... on conflict (owner_id, name) do nothing`, read its `id`, insert the join row with `added_at = now` (`on conflict do nothing`). Return `(entry, True)`. Step (2) also requires `is_safe_article_url(article.url)` (already imported in `_common.py`), checked in Python on the picked row **before** steps (3)–(4); an unsafe URL → `LookupError`, so nothing is written. `saved_articles` drops entries with an unsafe URL as a second guard. |
 | `unsave_article(article_id)` | Delete every join row in the owner's `saved` collection whose article has that `article_id`; return whether one was deleted. The collection row is kept. |
 | `get_share(run_id)` | The bound owner's link for `run_id`, else `None`. |
+| `list_runs_with_share(limit, cursor, workspace=)` | Exactly `list_runs` (same filter, order, keyset cursor) plus the run's share token: one query with `left join main.shared_runs s on s.run_id = runs.run_id and s.owner_id = runs.owner_id` (unique `run_id`, so no row multiplication). Memory looks the token up in `_shares`. Feeds `share_path` on `GET /api/me/runs`; `list_runs` stays for its other uses. |
 | `create_share(run_id, token, payload)` | Insert only if the bound owner has `run_id` (`insert ... select ... where exists (select 1 from runs where run_id = ? and <owned>)`, as `add_feedback` does), `on conflict (run_id) do nothing`. Inserted → `(record, True)`; otherwise read the owner's existing row → `(record, False)`; no run and no row → `LookupError`. The service has already checked shareability. |
 | `delete_share(run_id)` | Delete the owner's row; return whether one existed. |
 | `shared_payload(token)` | Payload of the row with that token regardless of owner, else `None`. Allowed in Postgres scope `reader` (`_transaction(reader_allowed=True)`); the only share method that is. |
@@ -433,6 +437,11 @@ Phase 9: `collections` holds at most one row per owner in practice, `name = 'sav
 | Persisted BYOK metadata (`API_CONTRACT` §4) | `runs.llm_provider_host`, `llm_model` | `save_run` |
 | `POST /api/dev/annotations` `{run_id, claim_id, label, note?}` → `{id}`; `GET ?run_id=` | `feedback.run_id`, `claim_id`, `label`, `note`, `id` | `add_feedback` / `list_feedback` |
 | `/api/cron/refresh` `{fetched, inserted, updated, purged, errors: [{source_id, code}], errors_count, duration_ms}` | `articles` (`inserted`, `updated`, `purged`); `sources.id` (`errors[].source_id`); rest computed in `services` | `upsert_articles` (return), `purge_expired` (return), `list_sources` |
+| Phase 9 `GET /api/me/saved` `items[]` (`SavedArticle`: card fields, `saved_at`, `expired`) | `collection_articles.added_at`, `articles.*`, `expires_at`, `is_pinned` (collection `name = 'saved'`) | `saved_articles(limit)` (+ `list_sources` for `source_kind`) |
+| Phase 9 `POST` / `DELETE /api/me/saved/{article_id}` | `collections`, `collection_articles` | `save_article` / `unsave_article` |
+| Phase 9 `GET /api/me/runs` `items[].share_path`, `GET /api/me/runs/{run_id}` `share_path` | `shared_runs.token` | `list_runs_with_share` / `get_share` |
+| Phase 9 `POST` / `DELETE /api/me/runs/{run_id}/share` → `{token, path, created_at}` | `shared_runs.token`, `run_id`, `owner_id`, `payload`, `created_at` | `get_run`, `create_share` / `delete_share` |
+| Phase 9 `GET /api/share/{token}` `BriefResult` | `shared_runs.payload` (+ shared `articles` for `source_sentences`) | `shared_payload` (+ `articles("live")`) |
 
 ---
 
@@ -451,8 +460,10 @@ Phase 9: `collections` holds at most one row per owner in practice, `name = 'sav
     `select set_config('request.jwt.claims', <verified JWT claims json>, true);` so `auth.uid()` resolves and RLS
     applies. The JWT is verified by the API layer before the repository is built; `owner_id` = its `sub`.
   - **Anonymous read-only (Wave 1, optional):** inside each transaction run `set local role veribrief_reader;`. The
-    role has `select` on `articles` and its only policy is `owner_id is null` — it can neither write nor see user rows.
-    Used solely to seed the per-request `MemoryRepository` (§1.3).
+    role has `select` on `articles` and `sources` (`0002`) with `owner_id is null` policies, `execute` on
+    `veribrief_table_counts()` (`0003`), and since Phase 9 `select` on `shared_runs` (`0004`, read by token only) — it
+    can neither write nor see user rows. Used for anonymous briefs, Discover/Retrieve, corpus stats and
+    `GET /api/share/{token}` (§1.3, §9).
   - **Privileged (cron only):** `/api/cron/refresh` (after `CRON_SECRET` check) uses the connection without a role
     switch; as table owner it bypasses RLS. It is the only path that writes shared rows (`owner_id IS NULL`).
   - `SUPABASE_SERVICE_ROLE_KEY` (bypasses RLS on Supabase HTTP APIs) is **backend-only and cron-only**. It must never
@@ -463,7 +474,7 @@ Phase 9: `collections` holds at most one row per owner in practice, `name = 'sav
 ## 6. RLS (Wave 2)
 
 RLS is enabled on every table in the migration. Policies target role `authenticated` (plus `veribrief_reader` on
-`articles`); `anon` has no policy (denied). `(select auth.uid())` is used so Postgres evaluates it once per statement.
+`articles`, `sources` and, since Phase 9, `shared_runs`); `anon` has no policy (denied). `(select auth.uid())` is used so Postgres evaluates it once per statement.
 
 | Table | select | insert / update / delete |
 |---|---|---|
@@ -472,7 +483,7 @@ RLS is enabled on every table in the migration. Policies target role `authentica
 | `sources`, `articles` | `owner_id IS NULL OR owner_id = auth.uid()` (curated sources, demo + public corpus) | `owner_id = auth.uid()` only; shared rows are read-only to users |
 | `articles` (role `veribrief_reader`) | `owner_id IS NULL` | none |
 | `collection_articles` | parent collection owned by `auth.uid()` | same, and the article must be visible to the caller |
-| `shared_runs` (Phase 9) | `owner_id = auth.uid()` | insert: `owner_id = auth.uid()` and the run is the caller's; delete: `owner_id = auth.uid()`; no update |
+| `shared_runs` (Phase 9) | `owner_id = auth.uid()` | insert: `owner_id = auth.uid()`, the run is the caller's with `status = 'completed'`, `payload->>'workspace' = 'user'`, `payload->'options'->>'verify'` true, and the share payload has `version = 1`, the same `run_id`, and `run.status`/`workspace`/`options.verify` matching; delete: `owner_id = auth.uid()`; no update. Only `select, insert, delete` are granted (no `update`, no `truncate`) |
 | `shared_runs` (role `veribrief_reader`) | all rows (the backend reads by token only) | none |
 
 **Phase 9 audit of saved-article RLS (`0001_init.sql`):** `collections_owner_all` limits collections to their owner.
@@ -502,7 +513,7 @@ All tests: no network, no keys, only in-memory objects or `tmp_path`; fixed `clo
 - **TTL:** with `retention=timedelta(hours=1)`, `expires_at == fetched_at + 1h`; `retention_hours=3` on upsert
   overrides it; `retention=None` → never expires; demo rows never get `expires_at`.
 - **Purge respects `is_pinned`:** expired pinned row survives `purge_expired`, expired unpinned row is deleted, return
-  value equals deleted count; a re-upsert never clears `is_pinned`. (`collection_articles` is SQL-adapter only.)
+  value equals deleted count; a re-upsert never clears `is_pinned`. Phase 9: an expired article saved by any owner also survives (§2, §1.6).
 - **System-scope purge:** a repo with `owner_id=None` purges expired rows of owner A, owner B and shared rows, while
   its `articles()` still returns shared rows only.
 - **Expired-but-unpurged rows are hidden** from `articles()`.
@@ -545,6 +556,7 @@ create table if not exists public.shared_runs (
     created_at timestamptz not null default now()
 );
 -- + index shared_runs_owner_idx (owner_id); RLS enabled; revoke all from anon;
+--   revoke all from public, anon, authenticated (drops Supabase's default ALL, incl. TRUNCATE which bypasses RLS);
 --   grant select, insert, delete to authenticated; grant select to veribrief_reader.
 ```
 
@@ -555,7 +567,9 @@ create table if not exists public.shared_runs (
 - `payload` is `{"version": 1, "run_mode": ..., "run": <scrubbed DigestRun>}` (`API_CONTRACT` §16.1). Copying the run
   instead of joining `runs` is what lets the anonymous role read a share without any new grant or policy on `runs`.
 - RLS: `authenticated` may select and delete rows with `owner_id = auth.uid()` and insert them only when the referenced
-  run is the caller's; `veribrief_reader` may select (the backend always filters by token). `anon` has nothing.
+  run is the caller's, completed, verified and in workspace `user`, and the payload is version 1 for that same run
+  (the table is reachable through PostgREST, so the policy cannot rely on the backend; residual risk in
+  `API_CONTRACT` §12 item 4); `veribrief_reader` may select (the backend always filters by token). `anon` has nothing.
 - `veribrief_table_counts()` and `_COUNTED_TABLES` are unchanged; shares do not appear in the dev storage panel.
 
 ---
@@ -575,8 +589,10 @@ RepositorySession = Callable[[], AbstractContextManager[Repository]]
 #   DATABASE_URL set     -> lambda: _storage(_postgres_session(url, scope="user" | "reader", clock=clock, user=user))
 #   dev, no DATABASE_URL -> lambda: _storage(_dev_repository(clock))           # one sqlite3 connection per session
 #   neither              -> memory = MemoryRepository(clock=clock); lambda: nullcontext(memory)  # shared by phases
-# _storage() maps ValueError, OSError, psycopg.Error and sqlite3.Error raised on open or inside the
-# block to WorkbenchError("storage_unavailable"); WorkbenchError from the block passes through unchanged.
+# _storage() keeps today's runtime.py boundary: on open/close it maps ValueError (bad DSN, port, scope),
+# OSError, psycopg.Error and sqlite3.Error to WorkbenchError("storage_unavailable"); inside the block it maps
+# only OSError, psycopg.Error and sqlite3.Error. A ValueError (incl. pydantic.ValidationError) raised by
+# work inside the block keeps its own handling (422 / 500); WorkbenchError passes through unchanged.
 ```
 
 `Workbench(repository=...)` keeps working (CLI, `accounts.get_personal_run`, tests): a plain repository becomes
