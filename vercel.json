@@ -18,10 +18,15 @@
   },
   "headers": [
     {
+      "source": "/((?!api/|api$).*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
+    {
       "source": "/s/(.*)",
       "headers": [
-        { "key": "X-Robots-Tag", "value": "noindex" },
-        { "key": "Referrer-Policy", "value": "no-referrer" }
+        { "key": "X-Robots-Tag", "value": "noindex" }
       ]
     }
   ],

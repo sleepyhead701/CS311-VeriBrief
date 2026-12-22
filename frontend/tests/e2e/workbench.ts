@@ -98,24 +98,32 @@ export function usePageChecks(
   expectedResourcePath?: string,
 ) {
   const errors = new WeakMap<Page, string[]>();
+  const allowedResourceErrors = new WeakMap<Page, { status: number; url: string }>();
   test.beforeEach(({ page }) => {
     const messages: string[] = [];
     errors.set(page, messages);
     page.on("pageerror", (error) => messages.push(error.message));
     page.on("console", (message) => {
       if (message.type() !== "error") return;
+      const text = message.text();
+      const statusPrefix = "Failed to load resource: the server responded with a status of ";
+      const allowed = allowedResourceErrors.get(page);
+      if (allowed && message.location().url === allowed.url && text.startsWith(`${statusPrefix}${allowed.status} `)) return;
       const expectedResourceError = expectedResourceErrors.some((error) => typeof error === "number"
-        ? message.text().startsWith(`Failed to load resource: the server responded with a status of ${error} `)
-        : message.text() === `Failed to load resource: ${error}`,
+        ? text.startsWith(`${statusPrefix}${error} `)
+        : text === `Failed to load resource: ${error}`,
       );
       if (expectedResourceError && (!expectedResourcePath || message.location().url.endsWith(expectedResourcePath))) return;
-      messages.push(message.text());
+      messages.push(text);
     });
   });
   test.afterEach(async ({ page }) => {
     await expectNoHorizontalOverflow(page);
     expect(errors.get(page)).toEqual([]);
   });
+  return (page: Page, status: number, url: string) => {
+    allowedResourceErrors.set(page, { status, url });
+  };
 }
 
 export async function openMobileRail(page: Page) {

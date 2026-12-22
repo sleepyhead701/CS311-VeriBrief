@@ -646,6 +646,8 @@ test("switching accounts clears private account state while the new profile load
   await mockAuth(other, baseURL!, nextAccount);
   try {
     await page.goto(magicLink());
+    const accountButton = page.getByTestId("rail-account-btn");
+    await expect(accountButton).toHaveAttribute("aria-label", `Tài khoản đã đăng nhập: ${email}`);
     await railClick(page, "rail-nav-sources");
     await expect(page.getByText(personalSource.name, { exact: true })).toBeVisible();
     const saving = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/me/sources"));
@@ -658,7 +660,7 @@ test("switching accounts clears private account state while the new profile load
     await paging;
     await railClick(page, "rail-nav-sources");
     await other.goto(magicLink());
-    await expect(page.getByTestId("rail-account-btn")).toHaveAttribute("aria-label", /next@example.invalid/);
+    await expect(accountButton).toHaveAttribute("aria-label", `Tài khoản đã đăng nhập: ${nextAccount.email}`);
     await railClick(page, "rail-account-btn");
     await expect(page.getByTestId("auth-user-email")).toHaveText(nextAccount.email);
     await page.keyboard.press("Escape");

@@ -24,7 +24,7 @@ const shareToken = "q3V9mJ0xR2b8LwT5nY7cK1aZ4sD6fH0e";
 const result = makeResult();
 const card = makeDiscoverCards()[0];
 
-usePageChecks(test, [400, 404]);
+const allowResourceError = usePageChecks(test, [404]);
 
 async function stubClipboard(page: Page) {
   await page.addInitScript(() => {
@@ -117,7 +117,12 @@ for (const provider of ["google", "azure"]) {
 
 test("provider denial keeps its localized dialog and scrubs only auth parameters", async ({ page, baseURL }) => {
   await mockSignedIn(page, baseURL!, { onExchange: () => { throw new Error("Unexpected token exchange"); } });
-  await page.goto("/?keep=1&error=access_denied&error_description=fixture-description#tab=one");
+  const [healthRequest] = await Promise.all([
+    page.waitForRequest("**/api/health"),
+    page.goto("/?keep=1&error=access_denied&error_description=fixture-description#tab=one"),
+  ]);
+  await expect(page.locator('head meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
+  expect(await healthRequest.headerValue("referer") === null).toBe(true);
   await expect(page.getByRole("alert")).toHaveText("Bạn đã hủy đăng nhập.");
   await expectCleanCallback(page);
   await expect(page).toHaveURL(/\/\?keep=1#tab=one$/);
@@ -126,6 +131,7 @@ test("provider denial keeps its localized dialog and scrubs only auth parameters
 for (const hasVerifier of [true, false]) {
   test(`PKCE ${hasVerifier ? "rejection" : "without a verifier"} opens one retryable sign-in alert`, async ({ page, baseURL }) => {
     let exchanges = 0;
+    if (hasVerifier) allowResourceError(page, 400, "https://wave2.invalid/auth/v1/token?grant_type=pkce");
     await mockSignedIn(page, baseURL!, { onExchange: () => { exchanges++; }, rejectExchange: true, hasVerifier });
     if (!hasVerifier) await page.addInitScript(() => localStorage.setItem("veribrief-lang", "en"));
 
