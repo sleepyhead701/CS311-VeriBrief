@@ -3,7 +3,7 @@ import type { Locator } from "@playwright/test";
 import type { BriefRequest } from "../../src/api/types.ts";
 import { configuredStudioLlm, encodeFrames, makeResult, pasteText, runningSse, sseForResult } from "../fixtures.ts";
 import {
-  capture, citation, expectContrast, expectMobileTargets, expectNoHorizontalOverflow, gotoWorkbench,
+  capture, citation, enterLocalWorkspace, expectContrast, expectMobileTargets, expectNoHorizontalOverflow, gotoWorkbench,
   mockHealth, mockResult, openByok, openMobileRail, railClick, usePageChecks, verifyFirstDiscoverCard,
 } from "./workbench.ts";
 
@@ -163,6 +163,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByTestId("history-restore-" + result.run_id).click();
       await expect(context).toBeVisible();
       await page.reload();
+      await enterLocalWorkspace(page);
       await railClick(page, "rail-nav-profile");
       await page.getByTestId("profile-tab-history").click();
       await expect(page.getByTestId("session-history-empty")).toBeVisible();

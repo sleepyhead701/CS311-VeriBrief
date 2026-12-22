@@ -4,6 +4,7 @@ import type { RunSummary, SavedArticle } from "../../src/api/types.ts";
 import { health, makeDiscoverCards, makeResult, sseForResult } from "../fixtures.ts";
 import {
   defaultCorpusStats,
+  enterLocalWorkspace,
   expectCleanCallback,
   expectContrast,
   expectMobileTargets,
@@ -11,6 +12,7 @@ import {
   gotoWorkbench,
   mockDiscover,
   mockHealth,
+  openLandingSignIn,
   openMobileRail,
   pkceSession,
   railClick,
@@ -96,7 +98,7 @@ for (const provider of ["google", "azure"]) {
       await route.fulfill({ status: 302, headers: { location: callback.href } });
     });
     await page.goto("/?before=1");
-    await railClick(page, "rail-auth-btn");
+    await openLandingSignIn(page);
     await page.getByTestId(`auth-oauth-${provider}`).click();
     await page.waitForURL((url) => url.searchParams.has("keep"));
     await expectCleanCallback(page);
@@ -157,6 +159,7 @@ for (const hasVerifier of [true, false]) {
 test("source validation follows the selected UI language", async ({ page }) => {
   await mockHealth(page);
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await railClick(page, "rail-nav-sources");
   await page.getByTestId("custom-source-url-input").fill("malformed-url");
   await page.getByTestId("add-source-submit-btn").click();
@@ -177,7 +180,9 @@ for (const path of ["/", `/s/${shareToken}`]) {
     expect(new URL(page.url()).pathname).toBe(path);
     expect(new URL(page.url()).search).toBe("?keep=1");
     expect(new URL(page.url()).hash).toBe("#tab=one");
-    if (path !== "/") {
+    if (path === "/") {
+      await enterLocalWorkspace(page);
+    } else {
       await expect(page.getByTestId("shared-brand-link")).toHaveAccessibleName("Về trang chủ VeriBrief");
       await expect(page.getByTestId("left-rail")).toHaveCount(0);
     }
@@ -205,6 +210,7 @@ for (const theme of ["light", "dark"] as const) {
       if (page.viewportSize()!.width <= 390) await expectMobileTargets(page.getByTestId("saved-view"));
 
       await page.reload();
+      await enterLocalWorkspace(page);
       await railClick(page, "rail-nav-saved");
       await page.getByTestId(`saved-remove-${card.article_id}`).click();
       await expect(page.getByTestId("saved-empty")).toBeVisible();
@@ -222,6 +228,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByText(card.title).first()).toBeVisible();
       if (page.viewportSize()!.width <= 390) await expectMobileTargets(page.getByTestId("lang-switcher"));
       await page.reload();
+      await enterLocalWorkspace(page);
       await expect(page.locator("html")).toHaveAttribute("lang", "en");
       await expect(page.getByTestId("topbar-title")).toHaveText("Discover");
       expect(await page.evaluate(() => localStorage.getItem("veribrief-lang"))).toBe("en");

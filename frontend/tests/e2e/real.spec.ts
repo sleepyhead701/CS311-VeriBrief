@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { BriefRequest, BriefStreamFrame, DiscoverResponse, RetrieveResponse } from "../../src/api/types.ts";
 import { parseSseStream } from "../../src/api/sse.ts";
 import { formatDurationMs } from "../../src/lib/messages.ts";
-import { citation, expectActiveSentence, fillPaste, expandStepper, usePageChecks } from "./workbench.ts";
+import { citation, enterLocalWorkspace, expectActiveSentence, fillPaste, expandStepper, openMobileRail, railClick, usePageChecks } from "./workbench.ts";
 
 interface StreamCaptureWindow extends Window {
   briefStreamBytes?: Promise<number[]>;
@@ -94,11 +94,14 @@ test("real dev health exposes only the provider registry metadata", async ({ req
 
 test("real language preference survives reload and localizes the public share 404", async ({ page }) => {
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await expect(page.getByTestId("topbar-title")).toHaveText("Khám phá");
-  await page.getByTestId("lang-btn-en").click();
+  await railClick(page, "lang-btn-en");
   await expect(page.getByTestId("topbar-title")).toHaveText("Discover");
   await page.reload();
+  await enterLocalWorkspace(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await openMobileRail(page);
   await expect(page.getByTestId("lang-btn-en")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("topbar-title")).toHaveText("Discover");
 
@@ -124,7 +127,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
   test.describe(String(viewport.width), () => {
     test.use({ viewport });
     test("real Discover verifies selected article IDs with a zero-based citation", async ({ page }) => {
-      const [feed] = await Promise.all([page.waitForResponse("**/api/discover?*"), page.goto("/")]);
+      await page.goto("/");
+      const [feed] = await Promise.all([page.waitForResponse("**/api/discover?*"), enterLocalWorkspace(page)]);
       expect(feed.ok()).toBe(true);
       const discover: DiscoverResponse = await feed.json();
       expect(discover.total).toBe(2);
@@ -135,6 +139,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
     test("real Local Search verifies selected article IDs with a zero-based citation", async ({ page }) => {
       await page.goto("/");
+      await enterLocalWorkspace(page);
       const mobileSearch = page.getByTestId("mobile-search-btn");
       const searchTrigger = await mobileSearch.isVisible() ? mobileSearch : page.getByTestId("rail-search-trigger");
       await searchTrigger.click();
@@ -157,6 +162,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
     test("real Local paste SSE completes and all displayed citations match their source sentences", async ({ page }) => {
       await page.goto("/");
+      await enterLocalWorkspace(page);
       const responseHealth = await page.request.get("/api/health");
       expect(await responseHealth.json()).toMatchObject({
         dev_mode: true,

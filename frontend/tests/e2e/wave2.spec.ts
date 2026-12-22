@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { AdlcMetricPoint, BriefRequest, PersonalSource, Profile, ProfileInput, RunSummary } from "../../src/api/types.ts";
 import { DISCOVER_DEFAULT_INTERESTS } from "../../src/lib/discover.ts";
 import { health, makeDiscoverResponse, makeResult, makeRetrieveResponse, sseForResult } from "../fixtures.ts";
-import { defaultCorpusStats, expectCleanCallback, expectNoHorizontalOverflow, fixtureAuthCode, gotoWorkbench, mockDiscover, mockHealth, openByok, pkceSession, railClick, seedPkceVerifier, usePageChecks, verifyFirstDiscoverCard } from "./workbench.ts";
+import { defaultCorpusStats, enterLocalWorkspace, expectCleanCallback, expectNoHorizontalOverflow, fixtureAuthCode, gotoWorkbench, mockDiscover, mockHealth, openByok, openLandingSignIn, pkceSession, railClick, seedPkceVerifier, usePageChecks, verifyFirstDiscoverCard } from "./workbench.ts";
 
 const email = "account@example.invalid";
 const accessToken = "wave2-access-token-fixture";
@@ -690,17 +690,21 @@ for (const status of [503, "offline"] as const) {
     await page.getByTestId("auth-signout-btn").click();
     await expect(page.getByTestId("toast-host")).toContainText("Chưa thể thu hồi phiên");
     await page.reload();
-    await expect(page.getByTestId("rail-auth-btn")).toBeAttached();
+    await expect(page.getByTestId("landing-nav-signup")).toBeVisible();
   });
 }
 
 for (const status of [204, 503] as const) {
-  test(`late logout ${status} preserves the anonymous brief, history and draft`, async ({ page, baseURL }) => {
+  test(`late logout ${status} keeps Landing open and preserves the Local brief, history and draft`, async ({ page, context, baseURL }) => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     await mockAuth(page, baseURL!, undefined, false, status, gate);
     await mockAccount(page);
-    await page.route("**/api/briefs/stream", (route) => {
+    // An auth-enabled guest stays on Landing. Use a separate Local tab in the
+    // same browser so the logout response can remain pending in the first tab.
+    const local = await context.newPage();
+    await mockHealth(local);
+    await local.route("**/api/briefs/stream", (route) => {
       expect(route.request().headers().authorization).toBeUndefined();
       return route.fulfill({ contentType: "text/event-stream", body: sseForResult(result) });
     });
@@ -709,22 +713,24 @@ for (const status of [204, 503] as const) {
       await expect(page.getByTestId("rail-account-btn")).toBeAttached();
       await railClick(page, "rail-account-btn");
       await page.getByTestId("auth-signout-btn").click();
-      await expect(page.getByTestId("rail-auth-btn")).toBeAttached();
-      await verifyFirstDiscoverCard(page);
-      const claim = page.getByTestId("claim-cl_supported");
+      await expect(page.getByTestId("landing-page")).toBeVisible();
+      await gotoWorkbench(local, "light");
+      await verifyFirstDiscoverCard(local);
+      const claim = local.getByTestId("claim-cl_supported");
       await expect(claim).toBeVisible();
-      await railClick(page, "rail-nav-profile");
-      const draft = page.getByTestId("profile-card-ai-rag")
+      await railClick(local, "rail-nav-profile");
+      const draft = local.getByTestId("profile-card-ai-rag")
         .getByRole("textbox", { name: /Thêm chủ đề quan tâm/ });
       await draft.fill("Chủ đề của phiên ẩn danh");
       release();
       await expect(page.getByTestId("toast-host")).toContainText(
         status === 204 ? "Bạn có thể tiếp tục ở chế độ ẩn danh" : "Chưa thể thu hồi phiên",
       );
+      await expect(page.getByTestId("app-shell")).toHaveCount(0);
       await expect(draft).toHaveValue("Chủ đề của phiên ẩn danh");
-      await page.getByRole("tab", { name: /Lịch sử phiên/ }).click();
-      await expect(page.getByTestId(`history-item-${result.run_id}`)).toBeVisible();
-      await page.getByTestId(`history-restore-${result.run_id}`).click();
+      await local.getByRole("tab", { name: /Lịch sử phiên/ }).click();
+      await expect(local.getByTestId(`history-item-${result.run_id}`)).toBeVisible();
+      await local.getByTestId(`history-restore-${result.run_id}`).click();
       await expect(claim).toBeVisible();
     } finally {
       release();
@@ -853,6 +859,10 @@ test("signing out discards Dev credentials and account drafts", async ({ page, b
   await draft.fill("Bản nháp riêng");
   await railClick(page, "rail-account-btn");
   await page.getByTestId("auth-signout-btn").click();
+  await expect(page.getByTestId("landing-page")).toBeVisible();
+  await mockHealth(page, true);
+  await page.reload();
+  await enterLocalWorkspace(page);
   await railClick(page, "rail-nav-profile");
   await expect(draft).toHaveValue("");
   await openByok(page);
@@ -902,6 +912,7 @@ test("a pending history restore cannot replace a newer brief after a workspace s
 test("closing personalization drawer resets unsaved draft when switching profiles", async ({ page }) => {
   await mockHealth(page);
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await page.getByTestId("personalize-btn").click();
   const draft = page.getByTestId("personalize-interest-input");
   await draft.fill("Chủ đề của hồ sơ trước");
@@ -1044,8 +1055,8 @@ const metrics: AdlcMetricPoint = {
 
 test("magic link resend uses the same address and focuses invalid input", async ({ page, baseURL }) => {
   await mockAuth(page, baseURL!);
-  await gotoWorkbench(page, "light");
-  await railClick(page, "rail-auth-btn");
+  await page.goto("/");
+  await openLandingSignIn(page);
   const input = page.getByTestId("auth-email-input");
   const submit = page.getByTestId("auth-submit-btn");
   await input.fill(email);
@@ -1109,8 +1120,9 @@ for (const theme of ["light", "dark"] as const) {
         return route.fulfill({ contentType: "text/event-stream", body: sseForResult(result) });
       });
 
-      await gotoWorkbench(page, theme);
-      await railClick(page, "rail-auth-btn");
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto("/");
+      await openLandingSignIn(page);
       await page.getByTestId("auth-email-input").fill(email);
       const otpRequest = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/auth/v1/otp");
       await page.getByTestId("auth-submit-btn").click();
@@ -1174,7 +1186,11 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByTestId("auth-user-email")).toHaveText(email);
       await page.getByTestId("auth-signout-btn").click();
       await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), sessionKey)).toBeNull();
+      await expect(page.getByTestId("landing-page")).toBeVisible();
       await expect(page.getByTestId("claim-cl_supported")).toHaveCount(0);
+      await mockHealth(page);
+      await page.reload();
+      await enterLocalWorkspace(page);
       await railClick(page, "rail-nav-profile");
       await expect(profile).toHaveCount(0);
       await page.getByRole("tab", { name: /Lịch sử phiên/ }).click();

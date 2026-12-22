@@ -243,8 +243,10 @@ describe("P10 Auth Gate & AppSplash", () => {
     // Returned to Landing with sign-out notice visible and data-mode restored to user
     expect(await screen.findByTestId("landing-page")).toBeTruthy();
     expect(screen.queryByTestId("app-shell")).toBeNull();
-    expect(document.documentElement.getAttribute("data-mode")).toBe("user");
-    expect(screen.getByTestId("toast-host").textContent).toContain(translate("vi", "auth.signOutOk"));
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute("data-mode")).toBe("user");
+      expect(screen.getByTestId("toast-host").textContent).toContain(translate("vi", "auth.signOutOk"));
+    });
 
     // Simulate signing back in: workspace starts on Discover (not Dev Studio) and BYOK key is gone
     await act(async () => {
