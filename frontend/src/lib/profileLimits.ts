@@ -8,16 +8,6 @@ export const PROFILE_TOPIC_LENGTH = 100;
 export const PROFILE_SOURCE_LIMIT = 50;
 export const PROFILE_LANGUAGE_LIMIT = 50;
 
-export const INTEREST_LIMIT_MESSAGE = translate("vi", "profile.limit.maxInterests", {
-  limit: PROFILE_TOPIC_LIMIT,
-});
-export const EXCLUDE_LIMIT_MESSAGE = translate("vi", "profile.limit.maxExcludes", {
-  limit: PROFILE_TOPIC_LIMIT,
-});
-export const SOURCE_LIMIT_MESSAGE = translate("vi", "profile.limit.maxSources", {
-  limit: PROFILE_SOURCE_LIMIT,
-});
-
 export function interestLimitMessage(lang: Lang = "vi"): string {
   return translate(lang, "profile.limit.maxInterests", { limit: PROFILE_TOPIC_LIMIT });
 }

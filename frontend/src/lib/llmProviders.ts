@@ -5,9 +5,6 @@ import type { DevOptionsDraft } from "./requestBuilder.ts";
 
 export const MODEL_ID_RE = /^[A-Za-z0-9._:/-]{1,100}$/;
 
-export const USER_DEFAULT_ENGINE_LABEL = translate("vi", "engine.userDefault");
-export const SERVER_AI_UNAVAILABLE_MESSAGE = translate("vi", "engine.serverUnavailable");
-
 export function getUserDefaultEngineLabel(lang: Lang = "vi"): string {
   return translate(lang, "engine.userDefault");
 }

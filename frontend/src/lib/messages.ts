@@ -40,30 +40,10 @@ export const NODE_LABEL_KEYS: Record<NodeName, MessageKey> = {
   finalize: "pipeline.node.finalize",
 };
 
-export const NODE_LABELS: Record<NodeName, string> = {
-  ingest: translate("vi", "pipeline.node.ingest"),
-  load: translate("vi", "pipeline.node.load"),
-  retrieve: translate("vi", "pipeline.node.retrieve"),
-  deduplicate: translate("vi", "pipeline.node.deduplicate"),
-  rank: translate("vi", "pipeline.node.rank"),
-  history: translate("vi", "pipeline.node.history"),
-  writer: translate("vi", "pipeline.node.writer"),
-  claim_extractor: translate("vi", "pipeline.node.claim_extractor"),
-  verifier: translate("vi", "pipeline.node.verifier"),
-  editor: translate("vi", "pipeline.node.editor"),
-  finalize: translate("vi", "pipeline.node.finalize"),
-};
-
 export const ORIGIN_LABEL_KEYS: Record<OriginType, MessageKey> = {
   upload: "origin.upload",
   paste: "origin.paste",
   web: "origin.web",
-};
-
-export const ORIGIN_LABELS: Record<OriginType, string> = {
-  upload: translate("vi", "origin.upload"),
-  paste: translate("vi", "origin.paste"),
-  web: translate("vi", "origin.web"),
 };
 
 export const CONTENT_KIND_LABEL_KEYS: Record<FilterContentKind, MessageKey> = {
@@ -72,17 +52,6 @@ export const CONTENT_KIND_LABEL_KEYS: Record<FilterContentKind, MessageKey> = {
   feed_summary: "contentKind.feed_summary",
   release_notes: "contentKind.release_notes",
 };
-
-export const CONTENT_KIND_LABELS: Record<FilterContentKind, string> = {
-  full_text: translate("vi", "contentKind.full_text"),
-  abstract: translate("vi", "contentKind.abstract"),
-  feed_summary: translate("vi", "contentKind.feed_summary"),
-  release_notes: translate("vi", "contentKind.release_notes"),
-};
-
-export const MISSING_SOURCES_MESSAGE = translate("vi", "sources.missingSources");
-
-export const ARTICLE_IDS_STALE_MESSAGE = translate("vi", "detail.staleSelection");
 
 function resolveTranslator(langOrT?: Lang | TranslateFn): TranslateFn {
   if (typeof langOrT === "function") return langOrT;

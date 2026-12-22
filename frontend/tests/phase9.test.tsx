@@ -253,7 +253,9 @@ function stubSaveResponses(statuses: Record<string, number | "network">) {
     calls.push(id);
     const status = statuses[id] ?? 201;
     if (status === "network") throw new TypeError("Failed to fetch");
-    if (status >= 400) return Response.json({ code: status === 409 ? "saved_limit_reached" : "x", message: "m" }, { status });
+    if (status >= 400) {
+      return Response.json({ error: { code: status === 409 ? "saved_limit_reached" : "x", message: "m" } }, { status });
+    }
     return Response.json({ article_id: id }, { status });
   }));
   return calls;
@@ -312,7 +314,7 @@ it("renders the shared brief read-only with safe source links and no account act
 });
 
 it("shows the 404 view for a revoked link", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "not_found", message: "x" }, { status: 404 })));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: { code: "not_found", message: "x" } }, { status: 404 })));
   renderShared();
   expect((await screen.findByTestId("shared-brief-404")).textContent).toContain(
     translate("vi", "share.publicNotFoundTitle"));
@@ -321,7 +323,7 @@ it("shows the 404 view for a revoked link", async () => {
 
 it("offers a retry on 503 and never shows demo content", async () => {
   const fetchMock = vi.fn()
-    .mockResolvedValueOnce(Response.json({ code: "storage_unavailable", message: "x" }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ error: { code: "storage_unavailable", message: "x" } }, { status: 503 }))
     .mockResolvedValueOnce(Response.json(makeResult()));
   vi.stubGlobal("fetch", fetchMock);
   renderShared();
@@ -333,7 +335,7 @@ it("offers a retry on 503 and never shows demo content", async () => {
 
 it("routes /s/<token> to the shared view and other /s/ paths to the app", async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (url.startsWith("/api/share/")) return Response.json({ code: "not_found", message: "x" }, { status: 404 });
+    if (url.startsWith("/api/share/")) return Response.json({ error: { code: "not_found", message: "x" } }, { status: 404 });
     if (url === "/api/health") return Response.json(health(false));
     if (url === "/api/corpus/stats") return Response.json(sampleCorpusStats);
     if (url.startsWith("/api/discover")) return Response.json(makeDiscoverResponse("for_you"));

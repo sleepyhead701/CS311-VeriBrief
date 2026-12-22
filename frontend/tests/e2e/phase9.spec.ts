@@ -126,8 +126,11 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("unknown share token shows the 404 view with a link home", async ({ page }) => {
-  await page.route("**/api/share/*", (route) =>
-    route.fulfill({ status: 404, json: { code: "not_found", message: "Liên kết chia sẻ không tồn tại hoặc đã bị thu hồi." } }));
+  await page.route("**/api/share/*", (route) => route.fulfill({
+    status: 404,
+    headers: { "cache-control": "no-store", "x-robots-tag": "noindex" },
+    json: { error: { code: "not_found", message: "Liên kết chia sẻ không tồn tại hoặc đã bị thu hồi." } },
+  }));
   await page.goto("/s/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
   await expect(page.getByTestId("shared-brief-404")).toContainText("Liên kết không tồn tại hoặc đã bị thu hồi");
   await expect(page.getByTestId("shared-brief-home-link")).toHaveAttribute("href", "/");
@@ -179,7 +182,7 @@ test("signed-in save uses /api/me/saved and the Saved view lists server items", 
     writes.push(`${request.method()} ${new URL(request.url()).pathname}`);
     if (request.method() === "POST") {
       const item: SavedArticle = { ...card, score: null, match_tier: null, matched_keywords: [], matched_clusters: [],
-        saved_at: "2026-12-21T03:00:00Z", expired: true };
+        saved_at: "2026-12-21T03:00:00Z", expired: false };
       saved = [item];
       return route.fulfill({ status: 201, json: item });
     }
@@ -190,6 +193,9 @@ test("signed-in save uses /api/me/saved and the Saved view lists server items", 
   const save = page.getByTestId(`discover-save-${card.article_id}`);
   await save.click();
   await expect(save).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => saved.length).toBe(1);
+  saved = saved.map((article) => ({ ...article, expired: true }));
+  await page.reload();
   await railClick(page, "rail-nav-saved");
   await expect(page.getByTestId("saved-guest-banner")).toHaveCount(0);
   await expect(page.getByTestId(`saved-expired-${card.article_id}`)).toContainText("Đã hết hạn trong kho");

@@ -1119,7 +1119,7 @@ function AccountWorkspace({
       days,
       outputLanguage,
       devOptions: quickRun.options,
-    });
+    }, lang);
 
     if ("error" in built) {
       devSession.reportInvalidRequest(built.error);
