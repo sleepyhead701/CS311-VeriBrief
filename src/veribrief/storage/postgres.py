@@ -7,7 +7,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime, timedelta
 from ipaddress import IPv6Address
 from threading import get_ident
@@ -303,6 +303,21 @@ class SupabasePostgresRepository(_SQLRepository):
                 # The next statement sees the committed selection of the previous lock holder.
                 execute("select pg_advisory_xact_lock(hashtextextended('account-sources:' || ?, 0))", (self._owner_id,))
             yield execute
+
+    @contextmanager
+    def _saved_write(self) -> Iterator[_Execute]:
+        with self._transaction(write=True, read_committed=True) as execute:
+            execute("select pg_advisory_xact_lock(hashtextextended('account-saved:' || ?, 0))", (self._owner_id,))
+            yield execute
+
+    def _share_write(self) -> AbstractContextManager[_Execute]:
+        # A conflicting insert can wait for another transaction. The re-read needs its committed row.
+        return self._transaction(write=True, read_committed=True)
+
+    def shared_payload(self, token: str) -> dict | None:
+        if self._scope == "cron":
+            raise PermissionError("Cron scope cannot read shares")
+        return super().shared_payload(token)
 
     def upsert_source(self, source: Source, *, quota: SourceQuota | None = None) -> Source:
         with self._source_write(quota) as execute:

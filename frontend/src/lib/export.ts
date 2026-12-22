@@ -1,14 +1,19 @@
-import type { BriefResult, DigestItemView } from "../api/types.ts";
+import type { BriefResult, DigestItemView, OwnedBriefResult } from "../api/types.ts";
 
-export type ExportedBriefJson = Omit<BriefResult, "trace">;
+export type ExportedBriefJson = Omit<OwnedBriefResult, "trace" | "share_path">;
 
 export function canExportBrief(result: BriefResult | null): result is BriefResult {
   return result !== null && result.verified === true;
 }
 
-export function buildExportJson(result: BriefResult): ExportedBriefJson {
-  const { trace: _removedTrace, ...rest } = result;
+export function buildExportJson(result: BriefResult | OwnedBriefResult): ExportedBriefJson {
+  const {
+    trace: _removedTrace,
+    share_path: _removedSharePath,
+    ...rest
+  } = result as OwnedBriefResult;
   void _removedTrace;
+  void _removedSharePath;
 
   const sanitizedItems: DigestItemView[] = result.items.map((item) => ({
     ...item,

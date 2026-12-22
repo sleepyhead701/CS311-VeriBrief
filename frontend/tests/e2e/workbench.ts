@@ -5,6 +5,37 @@ import type { Locator, Page, test as playwrightTest } from "@playwright/test";
 import type { DiscoverTopic, Evidence, HealthLlm } from "../../src/api/types.ts";
 import { health, makeDiscoverResponse, makeRetrieveResponse, pasteText, sampleCorpusStats, successfulSse } from "../fixtures.ts";
 
+export const fixtureAuthCode = "fixture-callback-code";
+
+export async function seedPkceVerifier(page: Page) {
+  await page.addInitScript((code) => {
+    if (new URL(location.href).searchParams.get("code") === code) {
+      localStorage.setItem("sb-wave2-auth-token-code-verifier", JSON.stringify("fixture-code-verifier"));
+    }
+  }, fixtureAuthCode);
+}
+
+export function pkceSession(account: { id: string; email: string; accessToken: string }, refreshToken: string) {
+  return {
+    access_token: account.accessToken,
+    refresh_token: refreshToken,
+    provider_token: "fixture-provider-token",
+    expires_in: 3600,
+    token_type: "bearer",
+    user: { id: account.id, email: account.email },
+  };
+}
+
+export async function expectCleanCallback(page: Page) {
+  await expect.poll(() => page.evaluate(() => {
+    const url = new URL(location.href);
+    const hash = new URLSearchParams(url.hash.slice(1));
+    return ["access_token", "refresh_token", "provider_token", "provider_refresh_token",
+      "code", "sb_flow_id", "error", "error_code", "error_description"]
+      .filter((key) => url.searchParams.has(key) || hash.has(key));
+  })).toEqual([]);
+}
+
 export async function fillPaste(page: Page) {
   await openDevInputs(page);
   await page.locator("#paste-single-text").fill(pasteText);
@@ -61,23 +92,38 @@ export async function expectNoHorizontalOverflow(page: Page) {
   })).toEqual([]);
 }
 
-export function usePageChecks(test: typeof playwrightTest, expectedResourceErrors: readonly (number | string)[] = []) {
+export function usePageChecks(
+  test: typeof playwrightTest,
+  expectedResourceErrors: readonly (number | string)[] = [],
+  expectedResourcePath?: string,
+) {
   const errors = new WeakMap<Page, string[]>();
+  const allowedResourceErrors = new WeakMap<Page, { status: number; url: string }>();
   test.beforeEach(({ page }) => {
     const messages: string[] = [];
     errors.set(page, messages);
     page.on("pageerror", (error) => messages.push(error.message));
     page.on("console", (message) => {
-      if (message.type() === "error" && !expectedResourceErrors.some((error) => typeof error === "number"
-        ? message.text().startsWith(`Failed to load resource: the server responded with a status of ${error} `)
-        : message.text() === `Failed to load resource: ${error}`,
-      )) messages.push(message.text());
+      if (message.type() !== "error") return;
+      const text = message.text();
+      const statusPrefix = "Failed to load resource: the server responded with a status of ";
+      const allowed = allowedResourceErrors.get(page);
+      if (allowed && message.location().url === allowed.url && text.startsWith(`${statusPrefix}${allowed.status} `)) return;
+      const expectedResourceError = expectedResourceErrors.some((error) => typeof error === "number"
+        ? text.startsWith(`${statusPrefix}${error} `)
+        : text === `Failed to load resource: ${error}`,
+      );
+      if (expectedResourceError && (!expectedResourcePath || message.location().url.endsWith(expectedResourcePath))) return;
+      messages.push(text);
     });
   });
   test.afterEach(async ({ page }) => {
     await expectNoHorizontalOverflow(page);
     expect(errors.get(page)).toEqual([]);
   });
+  return (page: Page, status: number, url: string) => {
+    allowedResourceErrors.set(page, { status, url });
+  };
 }
 
 export async function openMobileRail(page: Page) {
@@ -196,8 +242,8 @@ export async function expectMobileTargets(scope: Locator) {
   expect(sizes.filter(({ width, height }) => width < 43.99 || height < 43.99)).toEqual([]);
 }
 
-export async function expectContrast(target: Locator, pseudo: string | null = null) {
-  const ratio = await target.evaluate((element, selector) => {
+export async function expectContrast(target: Locator, pseudo: string | null = null, boundary = false) {
+  const ratio = await target.evaluate((element, { pseudo: selector, boundary }) => {
     const canvas = document.createElement("canvas");
     canvas.width = 2;
     canvas.height = 1;
@@ -206,10 +252,10 @@ export async function expectContrast(target: Locator, pseudo: string | null = nu
 
     const foreground = getComputedStyle(element, selector);
     ctx.globalAlpha = selector ? Number(foreground.opacity) : 1;
-    ctx.fillStyle = foreground.color;
+    ctx.fillStyle = boundary ? foreground.borderTopColor : foreground.color;
     ctx.fillRect(0, 0, 1, 1);
     ctx.globalAlpha = 1;
-    for (let node: Element | null = element; node; node = node.parentElement) {
+    for (let node = boundary ? element.parentElement : element; node; node = node.parentElement) {
       const style = getComputedStyle(node);
       ctx.globalCompositeOperation = "destination-over";
       ctx.fillStyle = style.backgroundColor;
@@ -230,6 +276,6 @@ export async function expectContrast(target: Locator, pseudo: string | null = nu
     const text = luminance(0);
     const background = luminance(4);
     return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
-  }, pseudo);
-  expect(ratio, "Contrast of " + target.toString() + (pseudo ?? "")).toBeGreaterThanOrEqual(4.5);
+  }, { pseudo, boundary });
+  expect(ratio, "Contrast of " + target.toString() + (pseudo ?? "")).toBeGreaterThanOrEqual(boundary ? 3 : 4.5);
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { BriefRequest, BriefStreamFrame, DiscoverResponse, RetrieveResponse } from "../../src/api/types.ts";
 import { parseSseStream } from "../../src/api/sse.ts";
 import { formatDurationMs } from "../../src/lib/messages.ts";
@@ -9,7 +9,10 @@ interface StreamCaptureWindow extends Window {
   briefStreamBytes?: Promise<number[]>;
 }
 
-usePageChecks(test);
+const unknownShareToken = "unknown_share_token_123456789012";
+const unknownSharePath = `/api/share/${unknownShareToken}`;
+
+usePageChecks(test, [404], unknownSharePath);
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/*", (route) =>
@@ -47,11 +50,41 @@ async function readBriefFrames(page: Page): Promise<BriefStreamFrame[]> {
   return frames;
 }
 
+async function verifySelectedArticle(page: Page, trigger: Locator): Promise<BriefRequest> {
+  const [brief] = await Promise.all([
+    page.waitForResponse("**/api/briefs/stream"),
+    trigger.click(),
+  ]);
+  expect(brief.ok()).toBe(true);
+  const selected: BriefRequest = brief.request().postDataJSON();
+  expect(selected.article_ids).toEqual(["a_real_rag"]);
+  expect(selected.inputs).toBeUndefined();
+  const frames = await readBriefFrames(page);
+  const result = frames.find((frame) => frame.event === "result")?.data;
+  if (!result) throw new Error("Completed SSE stream did not contain a result");
+  expect(result).toMatchObject({ status: "completed", workspace: "user", run_mode: "local", verified: true });
+  expect(result.sources.map(({ article_id }) => article_id)).toEqual(["a_real_rag"]);
+  const first = result.sources[0].source_sentences[0];
+  expect(first).toMatchObject({ sentence_id: 0, text: expect.stringContaining("verifies 50 citations") });
+  const claim = result.items[0].claims.find(({ evidence }) =>
+    evidence.some(({ sentence_id }) => sentence_id === 0),
+  );
+  const evidence = claim?.evidence.find(({ sentence_id }) => sentence_id === 0);
+  if (!claim || !evidence) throw new Error("The brief did not cite the first source sentence");
+  expect(evidence.quote).toBe(first.text);
+  await expect(page.getByTestId("stepper-status-text")).toContainText("Đã hoàn tất");
+  await citation(page, claim.id, evidence).click();
+  await expectActiveSentence(page, evidence);
+  return selected;
+}
+
 test("real dev health exposes only the provider registry metadata", async ({ request }) => {
   const response = await request.get("/api/health");
   expect(response.ok()).toBe(true);
   const health = await response.json();
   expect(health.dev_mode).toBe(true);
+  expect(health.db_configured).toBe(false);
+  expect(health.storage).toEqual({ backend: "sqlite", status: "ok" });
   expect(health.llm).toEqual({
     default_provider: "local",
     default_model: null,
@@ -59,17 +92,49 @@ test("real dev health exposes only the provider registry metadata", async ({ req
   });
 });
 
+test("real language preference survives reload and localizes the public share 404", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("topbar-title")).toHaveText("Khám phá");
+  await page.getByTestId("lang-btn-en").click();
+  await expect(page.getByTestId("topbar-title")).toHaveText("Discover");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByTestId("lang-btn-en")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("topbar-title")).toHaveText("Discover");
+
+  const [lookup] = await Promise.all([
+    page.waitForResponse(`**${unknownSharePath}`),
+    page.goto(`/s/${unknownShareToken}`),
+  ]);
+  expect(lookup.request().method()).toBe("GET");
+  expect(lookup.status()).toBe(404);
+  expect(lookup.headers()["x-robots-tag"]).toBe("noindex");
+  expect(lookup.headers()["cache-control"]).toBe("no-store");
+  expect(await lookup.json()).toMatchObject({ error: { code: "not_found" } });
+  const missing = page.getByTestId("shared-brief-404").getByRole("heading");
+  await expect(missing).toHaveText("Link does not exist or has been revoked");
+  await page.getByTestId("shared-lang-toggle").click();
+  await expect(missing).toHaveText("Liên kết không tồn tại hoặc đã bị thu hồi");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+  await expect(missing).toHaveText("Liên kết không tồn tại hoặc đã bị thu hồi");
+});
+
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
   test.describe(String(viewport.width), () => {
     test.use({ viewport });
-    test("real Discover and Local Search verify selected article IDs with a zero-based citation", async ({ page }) => {
+    test("real Discover verifies selected article IDs with a zero-based citation", async ({ page }) => {
       const [feed] = await Promise.all([page.waitForResponse("**/api/discover?*"), page.goto("/")]);
       expect(feed.ok()).toBe(true);
       const discover: DiscoverResponse = await feed.json();
       expect(discover.total).toBe(2);
       expect(discover.items.map(({ article_id }) => article_id)).toEqual(["a_real_rag", "a_real_cloud"]);
-      await expect(page.getByTestId("discover-verify-a_real_rag")).toBeVisible();
+      await page.getByTestId("discover-select-a_real_rag").check();
+      await verifySelectedArticle(page, page.getByTestId("discover-verify-selected-btn"));
+    });
 
+    test("real Local Search verifies selected article IDs with a zero-based citation", async ({ page }) => {
+      await page.goto("/");
       const mobileSearch = page.getByTestId("mobile-search-btn");
       const searchTrigger = await mobileSearch.isVisible() ? mobileSearch : page.getByTestId("rail-search-trigger");
       await searchTrigger.click();
@@ -86,31 +151,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       });
       await expect(page.getByTestId("search-meta")).toHaveAttribute("data-run-mode", "local");
       await page.getByTestId("search-select-a_real_rag").check();
-      const [brief] = await Promise.all([
-        page.waitForResponse("**/api/briefs/stream"),
-        page.getByTestId("search-verify-selected-btn").click(),
-      ]);
-      expect(brief.ok()).toBe(true);
-      const selected: BriefRequest = brief.request().postDataJSON();
-      expect(selected.article_ids).toEqual(["a_real_rag"]);
-      expect(selected.inputs).toBeUndefined();
+      const selected = await verifySelectedArticle(page, page.getByTestId("search-verify-selected-btn"));
       expect(selected.profile).toEqual(search.request().postDataJSON().profile);
-      const frames = await readBriefFrames(page);
-      const result = frames.find((frame) => frame.event === "result")?.data;
-      if (!result) throw new Error("Completed SSE stream did not contain a result");
-      expect(result).toMatchObject({ run_mode: "local", verified: true });
-      expect(result.sources.map(({ article_id }) => article_id)).toEqual(["a_real_rag"]);
-      const first = result.sources[0].source_sentences[0];
-      expect(first).toMatchObject({ sentence_id: 0, text: expect.stringContaining("verifies 50 citations") });
-      const claim = result.items[0].claims.find(({ evidence }) =>
-        evidence.some(({ sentence_id }) => sentence_id === 0),
-      );
-      const evidence = claim?.evidence.find(({ sentence_id }) => sentence_id === 0);
-      if (!claim || !evidence) throw new Error("The brief did not cite the first source sentence");
-      expect(evidence.quote).toBe(first.text);
-      await expect(page.getByTestId("stepper-status-text")).toContainText("Đã hoàn tất");
-      await citation(page, claim.id, evidence).click();
-      await expectActiveSentence(page, evidence);
     });
 
     test("real Local paste SSE completes and all displayed citations match their source sentences", async ({ page }) => {

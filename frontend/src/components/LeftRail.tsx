@@ -1,4 +1,5 @@
 import {
+  Bookmark,
   ChevronRight,
   Code2,
   Compass,
@@ -16,11 +17,14 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
-import { USER_DEFAULT_ENGINE_LABEL } from "../lib/llmProviders.ts";
+import { useI18n } from "../lib/i18n.ts";
+import type { Lang, MessageKey } from "../lib/i18n.ts";
+import { getUserDefaultEngineLabel } from "../lib/llmProviders.ts";
+import { handleRovingTabKeyDown } from "../lib/rovingTab.ts";
 import type { AuthUser } from "../lib/supabaseAuth.ts";
 import type { ResolvedTheme, ThemePreference } from "../lib/theme.ts";
 
-export type UserNavTab = "discover" | "sources" | "profile";
+export type UserNavTab = "discover" | "saved" | "sources" | "profile";
 
 const RAIL_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]):not(.rail-collapse-btn), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -41,6 +45,7 @@ interface LeftRailProps {
   authUser?: AuthUser | null;
   authTriggerRef?: RefObject<HTMLButtonElement | null>;
   searchTriggerRef?: RefObject<HTMLButtonElement | null>;
+  savedCount?: number;
   activeFeedCount: number;
   historyCount: number;
   onSelectNav: (nav: UserNavTab) => void;
@@ -53,12 +58,18 @@ interface LeftRailProps {
 
 const NAV_ITEMS: ReadonlyArray<{
   id: UserNavTab;
-  label: string;
+  labelKey: MessageKey;
   testId: string;
 }> = [
-  { id: "discover", label: "Khám phá", testId: "rail-nav-discover" },
-  { id: "sources", label: "Kho nguồn", testId: "rail-nav-sources" },
-  { id: "profile", label: "Hồ sơ & Lịch sử", testId: "rail-nav-profile" },
+  { id: "discover", labelKey: "rail.discover", testId: "rail-nav-discover" },
+  { id: "saved", labelKey: "rail.saved", testId: "rail-nav-saved" },
+  { id: "sources", labelKey: "rail.sources", testId: "rail-nav-sources" },
+  { id: "profile", labelKey: "rail.profile", testId: "rail-nav-profile" },
+];
+
+const LANG_OPTIONS: ReadonlyArray<{ code: Lang; labelKey: MessageKey; ariaKey: MessageKey }> = [
+  { code: "vi", labelKey: "lang.vi", ariaKey: "lang.viAria" },
+  { code: "en", labelKey: "lang.en", ariaKey: "lang.enAria" },
 ];
 
 export function LeftRail({
@@ -77,6 +88,7 @@ export function LeftRail({
   authUser = null,
   authTriggerRef,
   searchTriggerRef,
+  savedCount = 0,
   activeFeedCount,
   historyCount,
   onSelectNav,
@@ -86,6 +98,7 @@ export function LeftRail({
   onOpenAuth,
   onToggleDevStudio,
 }: LeftRailProps) {
+  const { lang, setLang, t } = useI18n();
   const railRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -125,21 +138,31 @@ export function LeftRail({
 
   const renderNavIcon = (id: UserNavTab) => {
     if (id === "discover") return <Compass size={19} strokeWidth={1.9} aria-hidden="true" />;
+    if (id === "saved") return <Bookmark size={19} strokeWidth={1.9} aria-hidden="true" />;
     if (id === "sources") return <Rss size={19} strokeWidth={1.9} aria-hidden="true" />;
     return <History size={19} strokeWidth={1.9} aria-hidden="true" />;
   };
 
   const counts: Partial<Record<UserNavTab, number>> = {
+    saved: savedCount,
     sources: activeFeedCount,
     profile: historyCount,
   };
+
+  const defaultEngineLabel = getUserDefaultEngineLabel(lang);
+  const currentThemeName =
+    themePreference === "system"
+      ? t("rail.themeSystemFull")
+      : themePreference === "dark"
+        ? t("rail.themeDark")
+        : t("rail.themeLight");
 
   return (
     <aside
       ref={railRef}
       className="left-rail"
       data-testid="left-rail"
-      aria-label="Thanh điều hướng chính"
+      aria-label={t("rail.ariaLabel")}
       inert={inert}
       onKeyDown={handleRailKeyDown}
     >
@@ -148,11 +171,7 @@ export function LeftRail({
           type="button"
           className="brand-trigger"
           data-testid="rail-brand-trigger"
-          aria-label={
-            railCollapsed
-              ? "VeriBrief — Mở rộng thanh điều hướng"
-              : "VeriBrief — Về trang Khám phá"
-          }
+          aria-label={railCollapsed ? t("rail.brandExpandAria") : t("rail.brandHomeAria")}
           onClick={() => {
             if (railCollapsed) {
               onToggleCollapse(false);
@@ -171,17 +190,19 @@ export function LeftRail({
           </span>
           <span className="brand-meta">
             <span className="brand-name">VeriBrief</span>
-            <span className="brand-sub">{isDevOpen ? "Không gian kỹ sư" : "Bản tin xác minh"}</span>
+            <span className="brand-sub">
+              {isDevOpen ? t("rail.brandSubDev") : t("rail.brandSubUser")}
+            </span>
           </span>
-          <span className="rail-tooltip">Mở rộng thanh điều hướng</span>
+          <span className="rail-tooltip">{t("rail.expandTooltip")}</span>
         </button>
 
         <button
           type="button"
           className="rail-collapse-btn"
           data-testid="rail-collapse-btn"
-          aria-label="Thu gọn thanh điều hướng"
-          title="Thu gọn thanh điều hướng"
+          aria-label={t("rail.collapseAria")}
+          title={t("rail.collapseAria")}
           onClick={() => onToggleCollapse(true)}
         >
           <PanelLeftClose size={16} strokeWidth={2} aria-hidden="true" />
@@ -196,7 +217,7 @@ export function LeftRail({
             type="button"
             className={`rail-search-trigger${searchOpen ? " active" : ""}`}
             data-testid="rail-search-trigger"
-            aria-label="Mở Tìm kiếm và Truy xuất"
+            aria-label={t("rail.searchAria")}
             aria-expanded={searchOpen}
             onClick={(event) => onToggleSearch(event.currentTarget)}
           >
@@ -204,17 +225,18 @@ export function LeftRail({
               <Search size={18} strokeWidth={1.9} />
             </span>
             <span className="rail-label-wrap">
-              <span>Tìm kiếm &amp; Truy xuất</span>
+              <span>{t("rail.search")}</span>
             </span>
-            <span className="rail-tooltip">Tìm kiếm &amp; Truy xuất (Ctrl+K)</span>
+            <span className="rail-tooltip">{t("rail.searchTooltip")}</span>
           </button>
         </div>
       )}
 
-      <nav className="rail-nav" aria-label="Điều hướng chính">
+      <nav className="rail-nav" aria-label={t("rail.navAria")}>
         {NAV_ITEMS.map((item) => {
           const isActive = !isDevOpen && activeNav === item.id;
           const badgeCount = counts[item.id];
+          const label = t(item.labelKey);
           return (
             <button
               key={item.id}
@@ -233,10 +255,10 @@ export function LeftRail({
                 {renderNavIcon(item.id)}
               </span>
               <span className="rail-label-wrap">
-                <span>{item.label}</span>
+                <span>{label}</span>
                 {badgeCount !== undefined && <span className="rail-count">{badgeCount}</span>}
               </span>
-              <span className="rail-tooltip">{item.label}</span>
+              <span className="rail-tooltip">{label}</span>
             </button>
           );
         })}
@@ -247,14 +269,12 @@ export function LeftRail({
           className={`rail-status-item${serverAiUnavailable ? " is-unavailable" : ""}`}
           data-testid="rail-ai-status"
           role="status"
-          aria-label={
-            serverAiUnavailable ? "AI máy chủ chưa được cấu hình" : USER_DEFAULT_ENGINE_LABEL
-          }
+          aria-label={serverAiUnavailable ? t("rail.aiUnavailable") : defaultEngineLabel}
           title={
             railCollapsed
               ? serverAiUnavailable
-                ? "AI máy chủ chưa được cấu hình"
-                : USER_DEFAULT_ENGINE_LABEL
+                ? t("rail.aiUnavailable")
+                : defaultEngineLabel
               : undefined
           }
         >
@@ -264,20 +284,69 @@ export function LeftRail({
           </span>
           <span className="rail-label-wrap">
             <span className="util-meta">
-              <span className="util-title">{USER_DEFAULT_ENGINE_LABEL}</span>
-              {serverAiUnavailable && <span className="util-sub">Chưa được cấu hình</span>}
+              <span className="util-title">{defaultEngineLabel}</span>
+              {serverAiUnavailable && <span className="util-sub">{t("rail.aiUnavailableSub")}</span>}
             </span>
           </span>
           <span className="rail-tooltip">
-            {serverAiUnavailable ? "AI máy chủ chưa được cấu hình" : USER_DEFAULT_ENGINE_LABEL}
+            {serverAiUnavailable ? t("rail.aiUnavailable") : defaultEngineLabel}
           </span>
         </div>
+
+        {/* UI Language Switcher (VI | EN) */}
+        <div
+          className="lang-switcher"
+          role="radiogroup"
+          aria-label={t("lang.ariaLabel")}
+          data-testid="lang-switcher"
+        >
+          {LANG_OPTIONS.map((opt, index) => {
+            const checked = lang === opt.code;
+            return (
+              <button
+                key={opt.code}
+                type="button"
+                role="radio"
+                tabIndex={checked ? 0 : -1}
+                aria-checked={checked}
+                aria-label={t(opt.ariaKey)}
+                data-testid={`lang-btn-${opt.code}`}
+                className={`lang-seg-btn${checked ? " active" : ""}`}
+                onClick={() => setLang(opt.code)}
+                onKeyDown={(event) =>
+                  handleRovingTabKeyDown(event, index, LANG_OPTIONS.length, (nextIndex) => {
+                    const next = LANG_OPTIONS[nextIndex];
+                    if (next) setLang(next.code);
+                  })
+                }
+              >
+                {t(opt.labelKey)}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Collapsed rail toggle for VI <-> EN */}
+        <button
+          type="button"
+          className="rail-util-btn lang-collapsed-btn"
+          data-testid="lang-collapsed-btn"
+          aria-label={t("lang.collapsedAria", { lang: lang.toUpperCase() })}
+          onClick={() => setLang(lang === "vi" ? "en" : "vi")}
+        >
+          <span className="rail-icon lang-collapsed-code" aria-hidden="true">
+            {lang.toUpperCase()}
+          </span>
+          <span className="rail-tooltip">
+            {t("lang.collapsedTooltip", { lang: lang.toUpperCase() })}
+          </span>
+        </button>
 
         {/* 3-State Editorial Theme Switcher */}
         <div
           className="theme-switcher"
           role="group"
-          aria-label="Chọn giao diện màu sắc"
+          aria-label={t("rail.themeGroupAria")}
           data-testid="theme-switcher"
         >
           <button
@@ -285,37 +354,37 @@ export function LeftRail({
             className={`theme-seg-btn${themePreference === "light" ? " active" : ""}`}
             data-testid="theme-btn-light"
             aria-pressed={themePreference === "light"}
-            aria-label="Giao diện Sáng"
+            aria-label={t("rail.themeLightAria")}
             disabled={isDevOpen}
             onClick={() => onSelectThemePreference("light")}
           >
             <Sun size={14} aria-hidden="true" />
-            <span>Sáng</span>
+            <span>{t("rail.themeLight")}</span>
           </button>
           <button
             type="button"
             className={`theme-seg-btn${themePreference === "dark" ? " active" : ""}`}
             data-testid="theme-btn-dark"
             aria-pressed={themePreference === "dark"}
-            aria-label="Giao diện Tối"
+            aria-label={t("rail.themeDarkAria")}
             disabled={isDevOpen}
             onClick={() => onSelectThemePreference("dark")}
           >
             <Moon size={14} aria-hidden="true" />
-            <span>Tối</span>
+            <span>{t("rail.themeDark")}</span>
           </button>
           <button
             type="button"
             className={`theme-seg-btn${themePreference === "system" ? " active" : ""}`}
             data-testid="theme-btn-system"
             aria-pressed={themePreference === "system"}
-            aria-label="Giao diện Theo hệ thống"
-            title="Theo hệ thống"
+            aria-label={t("rail.themeSystemAria")}
+            title={t("rail.themeSystemFull")}
             disabled={isDevOpen}
             onClick={() => onSelectThemePreference("system")}
           >
             <Monitor size={14} aria-hidden="true" />
-            <span>Hệ thống</span>
+            <span>{t("rail.themeSystem")}</span>
           </button>
         </div>
 
@@ -324,7 +393,7 @@ export function LeftRail({
           type="button"
           className="rail-util-btn theme-collapsed-btn"
           data-testid="theme-collapsed-btn"
-          aria-label="Mở rộng để đổi giao diện Sáng / Tối / Theo hệ thống"
+          aria-label={t("rail.themeCollapsedAria")}
           disabled={isDevOpen}
           onClick={() => onToggleCollapse(false)}
         >
@@ -336,7 +405,7 @@ export function LeftRail({
             )}
           </span>
           <span className="rail-tooltip">
-            Giao diện: {themePreference === "system" ? "Theo hệ thống" : themePreference === "dark" ? "Tối" : "Sáng"}
+            {t("rail.themeTooltip", { theme: currentThemeName })}
           </span>
         </button>
 
@@ -348,8 +417,8 @@ export function LeftRail({
             data-testid={authUser ? "rail-account-btn" : "rail-auth-btn"}
             aria-label={
               authUser
-                ? `Tài khoản đã đăng nhập: ${authUser.email ?? "Người dùng"}`
-                : "Đăng nhập bằng liên kết email"
+                ? t("rail.authAccountAria", { email: authUser.email ?? t("rail.authUserFallback") })
+                : t("rail.authSignInAria")
             }
             disabled={authLoading}
             onClick={(event) => onOpenAuth(event.currentTarget)}
@@ -368,20 +437,22 @@ export function LeftRail({
               <span className="util-meta">
                 <span className="util-title">
                   {authLoading
-                    ? "Đang kiểm tra…"
+                    ? t("rail.authChecking")
                     : authUser
-                      ? authUser.email ?? "Tài khoản của tôi"
-                      : "Đăng nhập"}
+                      ? authUser.email ?? t("rail.authMyAccount")
+                      : t("rail.authSignIn")}
                 </span>
                 <span className="util-sub">
-                  {authUser ? "Đã đồng bộ · Tài khoản" : "Lưu hồ sơ & lịch sử"}
+                  {authUser ? t("rail.authSyncedSub") : t("rail.authGuestSub")}
                 </span>
               </span>
             </span>
             <span className="rail-tooltip">
               {authUser
-                ? `Tài khoản: ${authUser.email ?? "Đã đăng nhập"}`
-                : "Đăng nhập bằng email"}
+                ? t("rail.authTooltipAccount", {
+                    email: authUser.email ?? t("rail.authTooltipSignedIn"),
+                  })
+                : t("rail.authTooltipGuest")}
             </span>
           </button>
         )}
@@ -391,7 +462,7 @@ export function LeftRail({
             type="button"
             className={`rail-util-btn${isDevOpen ? " dev-active" : ""}`}
             data-testid="dev-studio-btn"
-            aria-label="Mở Dev Studio dành riêng cho kỹ sư"
+            aria-label={t("rail.devStudioAria")}
             aria-pressed={isDevOpen}
             onClick={() => {
               if (railCollapsed) {
@@ -406,10 +477,10 @@ export function LeftRail({
             <span className="rail-label-wrap">
               <span className="util-meta">
                 <span className="util-title">Dev Studio</span>
-                <span className="util-sub">ADLC &amp; Thử nghiệm</span>
+                <span className="util-sub">{t("rail.devStudioSub")}</span>
               </span>
             </span>
-            <span className="rail-tooltip">Dev Studio (Kỹ sư)</span>
+            <span className="rail-tooltip">{t("rail.devStudioTooltip")}</span>
           </button>
         )}
       </div>

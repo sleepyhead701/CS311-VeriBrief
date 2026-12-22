@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ApiError, streamBrief } from "../api/client.ts";
 import { isAbortError } from "../api/sse.ts";
 import type { BriefResult, ByokConfig, OutputLanguage } from "../api/types.ts";
+import { useI18n } from "./i18n.ts";
 import {
   applyStreamFrame,
   createCompletedStateFromResult,
@@ -24,6 +25,7 @@ export function useRunSession(
     onRunError?: (error: { code: string; status: number | null; stage: string | null }) => void;
   },
 ) {
+  const { t } = useI18n();
   const [runState, setRunState] = useState<PipelineRunState>(createInitialRunState);
   const [sessionHistory, setSessionHistory] = useState<SessionRunRecord[]>([]);
   const runAbortRef = useRef<AbortController | null>(null);
@@ -63,7 +65,7 @@ export function useRunSession(
     if (!runAbortRef.current) return;
     detachRun();
     setRunState((prev) => finishRun(prev, "cancelled"));
-    notify("Đã hủy tiến trình kiểm chứng.");
+    notify(t("pipeline.cancelledToast"));
   };
 
   const reportInvalidRequest = (message: string | null = null) => {
@@ -80,13 +82,13 @@ export function useRunSession(
     if (record.source !== source || !sessionHistory.includes(record)) return;
     detachRun();
     setRunState(record.state);
-    notify(`Đã mở lại bản tin “${record.profileName}” (${record.runId}).`);
+    notify(t("history.restoredToast", { name: record.profileName, runId: record.runId }));
   };
 
   const restoreBriefResult = (briefResult: BriefResult, engineLabel?: string) => {
     detachRun();
     setRunState(createCompletedStateFromResult(briefResult, engineLabel ?? null));
-    notify(`Đã mở lại bản tin “${briefResult.profile.name}” (${briefResult.run_id}).`);
+    notify(t("history.restoredToast", { name: briefResult.profile.name, runId: briefResult.run_id }));
   };
 
   const executeStream = async (
@@ -164,9 +166,7 @@ export function useRunSession(
         setSessionHistory((prev) => [record, ...prev]);
         setRunState(latestState);
         onRunCompletedRef.current?.(result);
-        notify(
-          `Hoàn tất tổng hợp (${result.items.length} bài · ${supported} nhận định xác minh).`,
-        );
+        notify(t("pipeline.completedToast", { items: result.items.length, supported }));
       }
     } catch (error: unknown) {
       if (runAbortRef.current !== controller) return;
@@ -185,7 +185,7 @@ export function useRunSession(
             }
           : {
               code: "transport_error",
-              message: "Không thể kết nối tới máy chủ kiểm chứng.",
+              message: t("pipeline.transportError"),
               stage: null,
             };
 

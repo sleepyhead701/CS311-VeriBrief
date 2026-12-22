@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BriefResult, OriginType } from "../api/types.ts";
+import { useI18n } from "../lib/i18n.ts";
 import { DigestItemCard } from "./DigestItemCard.tsx";
 import type { ActiveCitation } from "./DigestItemCard.tsx";
 import { ExportToolbar } from "./ExportToolbar.tsx";
+import type { SaveableArticle } from "./SavedView.tsx";
 import { SlidingTabs } from "./SlidingTabs.tsx";
 import { SourcePane } from "./SourcePane.tsx";
 
@@ -11,6 +13,10 @@ type MobilePane = "digest" | "source";
 
 interface SplitWorkbenchProps {
   result: BriefResult;
+  readOnly?: boolean;
+  savedIds?: ReadonlySet<string>;
+  onToggleSaveSource?: (article: SaveableArticle) => void;
+  onShareSource?: (article: { title: string; url: string | null }) => void;
   onNotify?: (message: string) => void;
 }
 
@@ -21,7 +27,15 @@ function inferOrigin(url: string, sourceOrigin: OriginType | null | undefined): 
   return "web";
 }
 
-export function SplitWorkbench({ result, onNotify }: SplitWorkbenchProps) {
+export function SplitWorkbench({
+  result,
+  readOnly = false,
+  savedIds,
+  onToggleSaveSource,
+  onShareSource,
+  onNotify,
+}: SplitWorkbenchProps) {
+  const { t } = useI18n();
   const [digestFilter, setDigestFilter] = useState<DigestFilter>("all");
   const [mobilePane, setMobilePane] = useState<MobilePane>("digest");
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(
@@ -45,15 +59,15 @@ export function SplitWorkbench({ result, onNotify }: SplitWorkbenchProps) {
   }, [result.sources]);
 
   const fallbackQuotesByArticle = useMemo(() => {
-    const record: Record<string, string[]> = {};
+    const record = new Map<string, string[]>();
     for (const item of result.items) {
       for (const claim of [...item.claims, ...item.contradicted_claims]) {
         for (const ev of claim.evidence) {
-          const list = record[ev.article_id] ?? [];
+          const list = record.get(ev.article_id) ?? [];
           if (!list.includes(ev.quote)) {
             list.push(ev.quote);
           }
-          record[ev.article_id] = list;
+          record.set(ev.article_id, list);
         }
       }
     }
@@ -102,38 +116,38 @@ export function SplitWorkbench({ result, onNotify }: SplitWorkbenchProps) {
       {/* Digest Filter Sub-Tabs + Export Actions */}
       <div className="digest-toolbar">
         <SlidingTabs<DigestFilter>
-          ariaLabel="Lọc bài viết trong bản tin"
+          ariaLabel={t("workbench.filterTabsAria")}
           testId="digest-filter-tabs"
           value={digestFilter}
           onChange={setDigestFilter}
           items={[
-            { id: "all", label: `Tất cả bài (${result.items.length})`, testId: "digest-tab-all" },
+            { id: "all", label: t("workbench.tabAll", { count: result.items.length }), testId: "digest-tab-all" },
             {
               id: "contradicted",
-              label: `Có mâu thuẫn (${contradictedCount})`,
+              label: t("workbench.tabContradicted", { count: contradictedCount }),
               testId: "digest-tab-contradicted",
             },
             {
               id: "in_profile",
-              label: `Khớp hồ sơ (${inProfileCount})`,
+              label: t("workbench.tabInProfile", { count: inProfileCount }),
               testId: "digest-tab-in-profile",
             },
           ]}
         />
 
-        <ExportToolbar result={result} onNotify={onNotify} />
+        <ExportToolbar result={result} hideShare={readOnly} onNotify={onNotify} />
       </div>
 
       {/* Mobile-Only Split View Switcher */}
       <div className="mobile-split-tabs">
         <SlidingTabs<MobilePane>
-          ariaLabel="Chuyển cột đọc trên di động"
+          ariaLabel={t("workbench.mobileTabsAria")}
           testId="mobile-split-tabs"
           value={mobilePane}
           onChange={setMobilePane}
           items={[
-            { id: "digest", label: "Bản tin xác minh", testId: "mobile-pane-digest" },
-            { id: "source", label: "Nguồn gốc đối chiếu", testId: "mobile-pane-source" },
+            { id: "digest", label: t("workbench.mobileDigest"), testId: "mobile-pane-digest" },
+            { id: "source", label: t("workbench.mobileSource"), testId: "mobile-pane-source" },
           ]}
         />
       </div>
@@ -143,18 +157,15 @@ export function SplitWorkbench({ result, onNotify }: SplitWorkbenchProps) {
         <div className="digest-column" data-testid="digest-column">
           {visibleItems.length === 0 ? (
             <div className="glass-surface article-card">
-              <h2 className="article-headline">Không có bài viết nào trong nhóm lọc này</h2>
-              <p className="feed-desc">
-                Hãy chuyển sang mục “Tất cả bài” để xem toàn bộ nhận định đã kiểm chứng trong phiên
-                chạy này.
-              </p>
+              <h2 className="article-headline">{t("empty.filterNoItemsTitle")}</h2>
+              <p className="feed-desc">{t("empty.filterNoItemsDesc")}</p>
               <div>
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={() => setDigestFilter("all")}
                 >
-                  Xem tất cả bài
+                  {t("empty.viewAllItems")}
                 </button>
               </div>
             </div>
@@ -186,6 +197,10 @@ export function SplitWorkbench({ result, onNotify }: SplitWorkbenchProps) {
           activeCitation={activeCitation}
           fallbackQuotesByArticle={fallbackQuotesByArticle}
           highlightKeywords={activeSourceKeywords}
+          readOnly={readOnly}
+          savedIds={savedIds}
+          onToggleSaveSource={onToggleSaveSource}
+          onShareSource={onShareSource}
         />
       </div>
     </div>

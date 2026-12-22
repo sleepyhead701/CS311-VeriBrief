@@ -99,6 +99,15 @@ create table if not exists runs (
 );
 create index if not exists runs_owner_created_idx on runs (owner_id, created_at desc, run_id desc);
 
+create table if not exists shared_runs (
+    token text primary key not null,
+    run_id text not null unique references runs (run_id) on delete cascade,
+    owner_id text not null,
+    payload text not null,
+    created_at text not null
+);
+create index if not exists shared_runs_owner_idx on shared_runs (owner_id);
+
 create table if not exists feedback (
     id text primary key not null,
     owner_id text,

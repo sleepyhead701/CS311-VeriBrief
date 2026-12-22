@@ -1,3 +1,5 @@
+import { translate } from "./i18n.ts";
+import type { Lang } from "./i18n.ts";
 import type { ProfileDetails } from "./presets.ts";
 
 // Keep these in sync with the API limits in core/models.py.
@@ -6,31 +8,43 @@ export const PROFILE_TOPIC_LENGTH = 100;
 export const PROFILE_SOURCE_LIMIT = 50;
 export const PROFILE_LANGUAGE_LIMIT = 50;
 
-export const INTEREST_LIMIT_MESSAGE = `Chỉ được giữ tối đa ${PROFILE_TOPIC_LIMIT} chủ đề quan tâm. Hãy gỡ bớt chủ đề.`;
-export const EXCLUDE_LIMIT_MESSAGE = `Chỉ được giữ tối đa ${PROFILE_TOPIC_LIMIT} chủ đề loại trừ. Hãy gỡ bớt chủ đề.`;
-export const SOURCE_LIMIT_MESSAGE = `Chỉ được giữ tối đa ${PROFILE_SOURCE_LIMIT} mã nguồn. Hãy bỏ chọn bớt nguồn.`;
+export function interestLimitMessage(lang: Lang = "vi"): string {
+  return translate(lang, "profile.limit.maxInterests", { limit: PROFILE_TOPIC_LIMIT });
+}
+
+export function excludeLimitMessage(lang: Lang = "vi"): string {
+  return translate(lang, "profile.limit.maxExcludes", { limit: PROFILE_TOPIC_LIMIT });
+}
+
+export function sourceLimitMessage(lang: Lang = "vi"): string {
+  return translate(lang, "profile.limit.maxSources", { limit: PROFILE_SOURCE_LIMIT });
+}
+
 const LIVE_CONTENT_KINDS = new Set<string>(["full_text", "abstract", "feed_summary", "release_notes"]);
 
-export function profileListIssue({ interests, excludes, filters }: Pick<ProfileDetails, "interests" | "excludes" | "filters">): string | null {
-  if (interests.length === 0) return "Cần chọn ít nhất 1 chủ đề quan tâm để lưu hồ sơ.";
-  if (interests.length > PROFILE_TOPIC_LIMIT) return INTEREST_LIMIT_MESSAGE;
-  if (excludes.length > PROFILE_TOPIC_LIMIT) return EXCLUDE_LIMIT_MESSAGE;
+export function profileListIssue(
+  { interests, excludes, filters }: Pick<ProfileDetails, "interests" | "excludes" | "filters">,
+  lang: Lang = "vi",
+): string | null {
+  if (interests.length === 0) return translate(lang, "profile.limit.minInterests");
+  if (interests.length > PROFILE_TOPIC_LIMIT) return interestLimitMessage(lang);
+  if (excludes.length > PROFILE_TOPIC_LIMIT) return excludeLimitMessage(lang);
   if ([...interests, ...excludes].some((topic) => {
     const length = Array.from(topic).length;
     return length === 0 || length > PROFILE_TOPIC_LENGTH;
   })) {
-    return `Hãy gỡ chủ đề trống hoặc dài hơn ${PROFILE_TOPIC_LENGTH} ký tự.`;
+    return translate(lang, "profile.limit.topicLength", { limit: PROFILE_TOPIC_LENGTH });
   }
-  if ((filters?.source_ids.length ?? 0) > PROFILE_SOURCE_LIMIT) return SOURCE_LIMIT_MESSAGE;
+  if ((filters?.source_ids.length ?? 0) > PROFILE_SOURCE_LIMIT) return sourceLimitMessage(lang);
   if ((filters?.languages.length ?? 0) > PROFILE_LANGUAGE_LIMIT) {
-    return `Chỉ được giữ tối đa ${PROFILE_LANGUAGE_LIMIT} ngôn ngữ. Hãy gỡ bớt ngôn ngữ.`;
+    return translate(lang, "profile.limit.maxLanguages", { limit: PROFILE_LANGUAGE_LIMIT });
   }
   if (filters?.content_kinds.some((kind) => !LIVE_CONTENT_KINDS.has(kind))) {
-    return "Hãy gỡ loại nội dung không được hỗ trợ.";
+    return translate(lang, "profile.limit.invalidContentKind");
   }
   return null;
 }
 
-export function profileRepairNotice(issue: string): string {
-  return `Hồ sơ cần chỉnh sửa. ${issue}`;
+export function profileRepairNotice(issue: string, lang: Lang = "vi"): string {
+  return translate(lang, "profile.limit.repairPrefix", { issue });
 }

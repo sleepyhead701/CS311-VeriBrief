@@ -4,6 +4,12 @@ import type {
   NodeName,
   OriginType,
 } from "../api/types.ts";
+import {
+  formatDateForLang,
+  formatNumberForLang,
+  translate,
+} from "./i18n.ts";
+import type { Lang, MessageKey, TranslateFn } from "./i18n.ts";
 import { modelIdForLabel } from "./llmProviders.ts";
 
 export const DEFAULT_PIPELINE_NODES: readonly NodeName[] = [
@@ -20,176 +26,134 @@ export const DEFAULT_PIPELINE_NODES: readonly NodeName[] = [
   "finalize",
 ];
 
-export const NODE_LABELS: Record<NodeName, string> = {
-  ingest: "Tiếp nhận nguồn",
-  load: "Nạp tài liệu",
-  retrieve: "Truy xuất liên quan",
-  deduplicate: "Khử trùng lặp",
-  rank: "Xếp hạng",
-  history: "Đối chiếu lịch sử",
-  writer: "Soạn bản nháp",
-  claim_extractor: "Tách nhận định",
-  verifier: "Kiểm chứng nguồn",
-  editor: "Hiệu đính",
-  finalize: "Xuất bản kiểm chứng",
+export const NODE_LABEL_KEYS: Record<NodeName, MessageKey> = {
+  ingest: "pipeline.node.ingest",
+  load: "pipeline.node.load",
+  retrieve: "pipeline.node.retrieve",
+  deduplicate: "pipeline.node.deduplicate",
+  rank: "pipeline.node.rank",
+  history: "pipeline.node.history",
+  writer: "pipeline.node.writer",
+  claim_extractor: "pipeline.node.claim_extractor",
+  verifier: "pipeline.node.verifier",
+  editor: "pipeline.node.editor",
+  finalize: "pipeline.node.finalize",
 };
 
-export const ORIGIN_LABELS: Record<OriginType, string> = {
-  upload: "Tải lên",
-  paste: "Dán văn bản",
-  web: "Web",
+export const ORIGIN_LABEL_KEYS: Record<OriginType, MessageKey> = {
+  upload: "origin.upload",
+  paste: "origin.paste",
+  web: "origin.web",
 };
 
-export const CONTENT_KIND_LABELS: Record<FilterContentKind, string> = {
-  full_text: "Toàn văn",
-  abstract: "Tóm tắt học thuật",
-  feed_summary: "Tóm tắt nguồn tin",
-  release_notes: "Ghi chú phát hành",
+export const CONTENT_KIND_LABEL_KEYS: Record<FilterContentKind, MessageKey> = {
+  full_text: "contentKind.full_text",
+  abstract: "contentKind.abstract",
+  feed_summary: "contentKind.feed_summary",
+  release_notes: "contentKind.release_notes",
 };
 
-export const MISSING_SOURCES_MESSAGE = "Vui lòng bật ít nhất 1 nguồn tin công nghệ để tổng hợp bản tin.";
+function resolveTranslator(langOrT?: Lang | TranslateFn): TranslateFn {
+  if (typeof langOrT === "function") return langOrT;
+  const lang: Lang = langOrT ?? "vi";
+  return (key, params) => translate(lang, key, params);
+}
 
-export const ARTICLE_IDS_STALE_MESSAGE =
-  "Một hoặc nhiều bài viết đã chọn không còn hợp lệ hoặc đã hết hạn lưu trữ. Vui lòng làm mới danh sách Khám phá và chọn lại.";
+const RETRIEVE_KIND_KEYS: Record<string, MessageKey> = {
+  rate_limit: "error.retrieve.kind.rate_limit",
+  timeout: "error.retrieve.kind.timeout",
+  schema_error: "error.retrieve.kind.schema_error",
+  http_error: "error.retrieve.kind.http_error",
+  budget: "error.retrieve.kind.budget",
+};
 
 export function formatRetrieveError(
   code: string,
   stage?: string | null,
   errorKind?: string | null,
   serverMessage?: string,
+  langOrT?: Lang | TranslateFn,
 ): string {
+  const t = resolveTranslator(langOrT);
   if (code === "provider_error" && stage === "rerank") {
-    const kindLabels: Record<string, string> = {
-      rate_limit: "giới hạn tốc độ (429)",
-      timeout: "quá thời gian chờ",
-      schema_error: "phản hồi không đúng cấu trúc",
-      http_error: "lỗi kết nối HTTP",
-      budget: "vượt giới hạn lượt gọi",
-    };
-    const kindText = errorKind && kindLabels[errorKind] ? ` (${kindLabels[errorKind]})` : "";
-    return `Không thể xếp hạng lại kết quả tìm kiếm do lỗi nhà cung cấp AI${kindText}. Vui lòng thử lại sau ít phút.`;
+    const kindKey = errorKind ? RETRIEVE_KIND_KEYS[errorKind] : undefined;
+    const kindText = kindKey ? ` (${t(kindKey)})` : "";
+    return t("error.retrieve.rerank", { kind: kindText });
   }
   if (code === "option_unavailable") {
-    return "Nhà cung cấp AI mặc định của máy chủ chưa được cấu hình. Không thể xếp hạng lại kết quả tìm kiếm lúc này.";
+    return t("error.retrieve.option_unavailable");
   }
   if (code === "storage_unavailable") {
-    return "Kho dữ liệu bài viết hiện không khả dụng. Vui lòng thử lại sau ít phút.";
+    return t("error.retrieve.storage_unavailable");
   }
-  return formatErrorMessage(code, serverMessage, false, errorKind);
+  return formatErrorMessage(code, serverMessage, false, errorKind, t);
 }
 
-export function sourceOverflowMessage(limit: number): string {
-  return `Bản tin sẽ dùng ${limit} nguồn đang bật đầu tiên. Tắt bớt nguồn trong kho nguồn để chọn đúng những nguồn bạn muốn dùng.`;
+export function sourceOverflowMessage(limit: number, langOrT?: Lang | TranslateFn): string {
+  const t = resolveTranslator(langOrT);
+  return t("sources.overflowMessage", { limit });
 }
 
-const PROVIDER_ERROR_KIND_MESSAGES: Record<string, string> = {
-  rate_limit:
-    "Nhà cung cấp LLM đang giới hạn tốc độ (429). Vui lòng thử lại sau ít phút hoặc giảm số bài.",
-  timeout:
-    "Nhà cung cấp LLM phản hồi quá thời gian chờ. Vui lòng thử lại sau ít phút hoặc giảm số bài.",
-  schema_error:
-    "Phản hồi từ nhà cung cấp LLM không đúng định dạng cấu trúc yêu cầu. Vui lòng thử lại.",
-  http_error:
-    "Lỗi kết nối hoặc phản hồi HTTP từ nhà cung cấp LLM. Vui lòng thử lại sau ít phút.",
-  budget:
-    "Lượt xử lý đã vượt giới hạn số lần gọi AI cho phép. Hãy giảm số bài hoặc thử lại sau.",
+const PROVIDER_ERROR_KIND_KEYS: Record<string, MessageKey> = {
+  rate_limit: "error.providerKind.rate_limit",
+  timeout: "error.providerKind.timeout",
+  schema_error: "error.providerKind.schema_error",
+  http_error: "error.providerKind.http_error",
+  budget: "error.providerKind.budget",
 };
 
-const BYOK_ERROR_MESSAGES: Record<string, string> = {
-  byok_required:
-    "Để trích xuất bằng LLM, hãy nhập khóa API trong cấu hình BYOK hoặc chuyển sang tải trực tiếp.",
-  invalid_llm_endpoint:
-    "Cấu hình BYOK không hợp lệ (khóa phải dài 16–512 ký tự ASCII in được, Base URL phải dùng HTTPS công khai hợp lệ và không gửi Base URL/Model khi chưa có khóa).",
-  provider_error:
-    "Nhà cung cấp LLM trả về lỗi hoặc vượt giới hạn phản hồi. Hãy kiểm tra khóa API, Base URL và mã mô hình trong cấu hình BYOK.",
+const BYOK_ERROR_KEYS: Record<string, MessageKey> = {
+  byok_required: "error.byok.byok_required",
+  invalid_llm_endpoint: "error.byok.invalid_llm_endpoint",
+  provider_error: "error.byok.provider_error",
 };
 
-const SERVER_OPTION_UNAVAILABLE =
-  "Máy chủ chưa hỗ trợ tùy chọn này. Hãy liên hệ quản trị viên nếu sự cố tiếp diễn.";
-
-const ERROR_MESSAGES: Record<string, string> = {
-  byok_required: SERVER_OPTION_UNAVAILABLE,
-  invalid_llm_endpoint: SERVER_OPTION_UNAVAILABLE,
-  option_not_allowed:
-    "Tùy chọn dành riêng cho nhà phát triển không được phép khi máy chủ đang tắt chế độ phát triển.",
-  option_unavailable:
-    SERVER_OPTION_UNAVAILABLE,
-  unauthorized:
-    "Yêu cầu chưa được xác thực hoặc thông tin xác thực không hợp lệ.",
-  invalid_token:
-    "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.",
-  not_found: "Không tìm thấy tài nguyên hoặc tuyến API được yêu cầu.",
-  source_limit_reached: "Tài khoản đã chạm giới hạn 10 nguồn đang bật. Hãy tải lại danh sách nguồn, tắt bớt nguồn rồi thử lại.",
-  export_unverified:
-    "Không thể xuất bản tin chưa qua kiểm chứng (verify = false).",
-  cron_unavailable:
-    "Dịch vụ làm mới nguồn tin định kỳ chưa được cấu hình trên máy chủ.",
-  storage_unavailable:
-    "Kho lưu trữ dữ liệu trên máy chủ hiện không sẵn sàng. Vui lòng thử lại sau.",
-  payload_too_large:
-    "Dữ liệu gửi lên vượt quá giới hạn cho phép (tối đa 4 MB toàn yêu cầu, 1 MB mỗi tệp và giới hạn số lượng mục).",
-  unsupported_media_type:
-    "Định dạng tệp không được hỗ trợ. Vui lòng chỉ tải tệp .txt hoặc .md.",
-  invalid_request:
-    "Dữ liệu yêu cầu chưa hợp lệ. Vui lòng kiểm tra lại chủ đề quan tâm, nguồn đầu vào và các tham số.",
-  invalid_encoding:
-    "Tệp hoặc văn bản không đúng chuẩn mã hóa UTF-8. Vui lòng lưu lại dưới dạng UTF-8 rồi thử lại.",
-  no_articles:
-    "Không có bài viết hợp lệ nào sau bước tiếp nhận (nội dung quá ngắn dưới 30 ký tự, ngày trong tương lai hoặc không tải được URL).",
-  internal_error:
-    "Đã xảy ra lỗi nội bộ trên máy chủ. Vui lòng thử lại sau ít phút.",
-  provider_error:
-    "Dịch vụ AI máy chủ gặp sự cố. Hãy thử lại sau ít phút hoặc liên hệ quản trị viên nếu lỗi tiếp diễn.",
-  pipeline_error:
-    "Tiến trình kiểm chứng gặp sự cố khi xử lý tài liệu. Vui lòng thử lại.",
-  stream_incomplete:
-    "Luồng kiểm chứng kết thúc trước khi nhận đủ kết quả. Vui lòng chạy lại.",
-  timeout:
-    "Quá thời gian xử lý tối đa của máy chủ. Hãy giảm số lượng tài liệu hoặc độ dài đầu vào rồi thử lại.",
-  cancelled: "Tiến trình kiểm chứng đã được hủy.",
+const ERROR_KEYS: Record<string, MessageKey> = {
+  byok_required: "error.byok_required",
+  invalid_llm_endpoint: "error.invalid_llm_endpoint",
+  option_not_allowed: "error.option_not_allowed",
+  option_unavailable: "error.option_unavailable",
+  unauthorized: "error.unauthorized",
+  invalid_token: "error.invalid_token",
+  not_found: "error.not_found",
+  source_limit_reached: "error.source_limit_reached",
+  saved_limit_reached: "error.saved_limit_reached",
+  run_not_shareable: "error.run_not_shareable",
+  export_unverified: "error.export_unverified",
+  cron_unavailable: "error.cron_unavailable",
+  storage_unavailable: "error.storage_unavailable",
+  payload_too_large: "error.payload_too_large",
+  unsupported_media_type: "error.unsupported_media_type",
+  invalid_request: "error.invalid_request",
+  invalid_encoding: "error.invalid_encoding",
+  no_articles: "error.no_articles",
+  internal_error: "error.internal_error",
+  provider_error: "error.provider_error",
+  pipeline_error: "error.pipeline_error",
+  stream_incomplete: "error.stream_incomplete",
+  timeout: "error.timeout",
+  cancelled: "error.cancelled",
 };
 
-const WARNING_MESSAGES: Record<string, string> = {
-  translation_requires_byok: "Chế độ Local giữ nguyên ngôn ngữ gốc.",
-  content_too_short:
-    "Một hoặc nhiều mục có nội dung ngắn hơn 30 ký tự sau chuẩn hóa nên đã được bỏ qua.",
-  future_dated:
-    "Một hoặc nhiều bài viết có thời gian xuất bản ở tương lai nên đã bị loại bỏ theo quy tắc kiểm chứng.",
-  fetch_blocked:
-    "Một URL bị chặn bởi bộ lọc an toàn mạng (địa chỉ nội bộ hoặc không hợp lệ).",
-  robots_disallowed:
-    "Một URL không cho phép thu thập dữ liệu theo chính sách robots.txt của trang nguồn.",
-  fetch_failed:
-    "Không thể tải nội dung từ một URL (lỗi kết nối, hết thời gian chờ hoặc nội dung không hợp lệ).",
-  feed_rejected:
-    "Một nguồn RSS/Atom/GitHub trả về định dạng không hợp lệ hoặc bị bộ lọc an toàn từ chối.",
-  corpus_miss:
-    "Kho dùng chung chưa có bài phù hợp cho nguồn này. Hệ thống đã chuyển sang tải trực tiếp từ nguồn gốc.",
-  llm_crawl_unverifiable:
-    "Một đoạn trích xuất từ LLM không khớp nguyên văn với câu nguồn nên đã được bỏ qua.",
-  local_verification:
-    "Kiểm chứng Local chỉ đối chiếu khớp chính xác với câu nguồn và bỏ qua diễn đạt lại; không thay thế bộ kiểm tra sự thật độc lập.",
-  synthetic_data:
-    "Dữ liệu mô phỏng (demo): bộ mẫu phục vụ thử nghiệm, không phản ánh chất lượng thực tế.",
-  verification_disabled:
-    "Thử nghiệm tắt kiểm chứng: kết quả đầu ra ở trạng thái chưa được kiểm chứng.",
-  verifier_blocked:
-    "Bộ kiểm chứng đã chặn một số nhận định vì thiếu hoặc sai con trỏ câu nguồn; chỉ nhận định hợp lệ được xuất bản.",
-  no_eligible_articles:
-    "Không có bài viết phù hợp trong khoảng thời gian đã chọn. Hãy bổ sung nguồn hoặc mở rộng cửa sổ ngày.",
-  dedup_budget_reached:
-    "Đã chạm giới hạn số cặp so sánh khử trùng lặp; các bài viết còn lại được giữ tách riêng để đảm bảo an toàn.",
-  supplementary_translation:
-    "Bản dịch tiếng Việt chỉ mang tính bổ trợ và chưa qua bước kiểm chứng song ngữ độc lập.",
+const WARNING_KEYS: Record<string, MessageKey> = {
+  translation_requires_byok: "warning.translation_requires_byok",
+  content_too_short: "warning.content_too_short",
+  future_dated: "warning.future_dated",
+  fetch_blocked: "warning.fetch_blocked",
+  robots_disallowed: "warning.robots_disallowed",
+  fetch_failed: "warning.fetch_failed",
+  feed_rejected: "warning.feed_rejected",
+  corpus_miss: "warning.corpus_miss",
+  llm_crawl_unverifiable: "warning.llm_crawl_unverifiable",
+  local_verification: "warning.local_verification",
+  synthetic_data: "warning.synthetic_data",
+  verification_disabled: "warning.verification_disabled",
+  verifier_blocked: "warning.verifier_blocked",
+  no_eligible_articles: "warning.no_eligible_articles",
+  dedup_budget_reached: "warning.dedup_budget_reached",
+  supplementary_translation: "warning.supplementary_translation",
 };
 
-/**
- * Standing operational disclaimers emitted by normal runs rather than errors or
- * data problems (post-verification Vietnamese translation is supplementary,
- * local verification checks exact source matches only, and local runs retain
- * original language). Kept visible for honesty, but shown as neutral notices
- * ("Lưu ý") instead of yellow warnings.
- */
 export const NOTICE_CODES: ReadonlySet<string> = new Set([
   "supplementary_translation",
   "local_verification",
@@ -235,17 +199,21 @@ export interface DisplayWarning {
   message: string;
 }
 
-function resolveKnownWarning(code: string, message: string): DisplayWarning | null {
-  if (code && WARNING_MESSAGES[code]) {
-    return { key: `known:${code}`, code, message: WARNING_MESSAGES[code] };
+function resolveKnownWarning(
+  code: string,
+  message: string,
+  t: TranslateFn,
+): DisplayWarning | null {
+  if (code && WARNING_KEYS[code]) {
+    return { key: `known:${code}`, code, message: t(WARNING_KEYS[code]) };
   }
-  if (message && WARNING_MESSAGES[message]) {
-    return { key: `known:${message}`, code: message, message: WARNING_MESSAGES[message] };
+  if (message && WARNING_KEYS[message]) {
+    return { key: `known:${message}`, code: message, message: t(WARNING_KEYS[message]) };
   }
   const candidate = message || code;
   const mappedCode = SERVER_WARNING_TEXT_TO_CODE[candidate];
-  if (mappedCode && WARNING_MESSAGES[mappedCode]) {
-    return { key: `known:${mappedCode}`, code: mappedCode, message: WARNING_MESSAGES[mappedCode] };
+  if (mappedCode && WARNING_KEYS[mappedCode]) {
+    return { key: `known:${mappedCode}`, code: mappedCode, message: t(WARNING_KEYS[mappedCode]) };
   }
   const crossEncoderMatch = CROSS_ENCODER_WARNING_RE.exec(candidate);
   if (crossEncoderMatch) {
@@ -253,7 +221,7 @@ function resolveKnownWarning(code: string, message: string): DisplayWarning | nu
     return {
       key: `known:cross_encoder_scope:${verifier}`,
       code: "cross_encoder_scope",
-      message: `Mô hình cross-encoder chỉ dùng để xếp hạng và khử trùng lặp; các nhận định được kiểm chứng riêng bởi ${verifier}.`,
+      message: t("warning.cross_encoder_scope", { verifier }),
     };
   }
   const unsafeUrlsMatch = UNSAFE_URLS_WARNING_RE.exec(candidate);
@@ -262,7 +230,7 @@ function resolveKnownWarning(code: string, message: string): DisplayWarning | nu
     return {
       key: `known:unsafe_source_urls:${count}`,
       code: "unsafe_source_urls",
-      message: `Đã bỏ qua ${count} bài viết có đường dẫn nguồn không an toàn.`,
+      message: t("warning.unsafe_source_urls", { count }),
     };
   }
   return null;
@@ -271,28 +239,34 @@ function resolveKnownWarning(code: string, message: string): DisplayWarning | nu
 export function formatErrorMessage(
   code: string,
   serverMessage?: string,
-  useByokAdvice = false,
+  useByokAdviceOrT: boolean | TranslateFn = false,
   errorKind?: string | null,
+  langOrT?: Lang | TranslateFn,
 ): string {
+  const useByokAdvice = typeof useByokAdviceOrT === "boolean" ? useByokAdviceOrT : false;
+  const t = resolveTranslator(typeof useByokAdviceOrT === "function" ? useByokAdviceOrT : langOrT);
+
   if (code === "provider_error" && errorKind) {
-    const kindMessage = PROVIDER_ERROR_KIND_MESSAGES[errorKind];
-    if (kindMessage) {
-      return kindMessage;
+    const kindKey = PROVIDER_ERROR_KIND_KEYS[errorKind];
+    if (kindKey) {
+      return t(kindKey);
     }
   }
-  const mapped = (useByokAdvice ? BYOK_ERROR_MESSAGES[code] : undefined) ?? ERROR_MESSAGES[code];
-  if (mapped) {
-    return mapped;
+  const mappedKey = (useByokAdvice ? BYOK_ERROR_KEYS[code] : undefined) ?? ERROR_KEYS[code];
+  if (mappedKey) {
+    return t(mappedKey);
   }
   return serverMessage
-    ? `Yêu cầu thất bại: ${serverMessage}`
-    : "Đã xảy ra lỗi không xác định trong quá trình xử lý.";
+    ? serverMessage
+    : t("error.unknown");
 }
 
 export function collectDisplayWarnings(
   streamWarnings: ReadonlyArray<{ code: string; message: string }>,
   resultWarnings?: readonly string[],
+  langOrT?: Lang | TranslateFn,
 ): DisplayWarning[] {
+  const t = resolveTranslator(langOrT);
   const output: DisplayWarning[] = [];
   const seenKeys = new Set<string>();
   const seenRawMessages = new Set<string>();
@@ -311,7 +285,7 @@ export function collectDisplayWarnings(
   for (const warning of streamWarnings) {
     const rawCode = warning.code.trim();
     const rawMessage = warning.message.trim();
-    const known = resolveKnownWarning(rawCode, rawMessage);
+    const known = resolveKnownWarning(rawCode, rawMessage, t);
     if (known) {
       pushUnique(known, rawMessage || undefined);
       continue;
@@ -330,7 +304,7 @@ export function collectDisplayWarnings(
     if (!text) {
       continue;
     }
-    const known = resolveKnownWarning(text, text);
+    const known = resolveKnownWarning(text, text, t);
     if (known) {
       pushUnique(known, text);
       continue;
@@ -344,25 +318,8 @@ export function collectDisplayWarnings(
   return output;
 }
 
-const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-const numberFormatter = new Intl.NumberFormat("vi-VN");
-
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) {
-    return "Không rõ thời gian";
-  }
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return dateFormatter.format(date);
+export function formatDateTime(iso: string | null | undefined, lang: Lang = "vi"): string {
+  return formatDateForLang(iso, lang);
 }
 
 export function formatDurationMs(ms: number | null | undefined): string {
@@ -375,9 +332,9 @@ export function formatDurationMs(ms: number | null | undefined): string {
   return `${Math.round(ms)} ms`;
 }
 
-export function formatFileSize(bytes: number): string {
+export function formatFileSize(bytes: number, lang: Lang = "vi"): string {
   if (bytes < 1000) {
-    return `${numberFormatter.format(bytes)} B`;
+    return `${formatNumberForLang(bytes, lang)} B`;
   }
   if (bytes < 1_000_000) {
     return `${(bytes / 1000).toFixed(1)} KB`;
@@ -385,48 +342,58 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / 1_000_000).toFixed(2)} MB`;
 }
 
-export function formatCount(value: number): string {
-  return numberFormatter.format(value);
+export function formatCount(value: number, lang: Lang = "vi"): string {
+  return formatNumberForLang(value, lang);
 }
 
-export function formatRoundLabel(node: NodeName, round: number | null): string | null {
+export function formatRoundLabel(
+  node: NodeName,
+  round: number | null,
+  langOrT?: Lang | TranslateFn,
+): string | null {
   if (round === null || (node !== "verifier" && node !== "editor")) {
     return null;
   }
+  const t = resolveTranslator(langOrT);
   const displayRound = node === "verifier" ? round + 1 : Math.max(1, round);
-  return `vòng ${displayRound}`;
+  return t("pipeline.roundLabel", { round: displayRound });
 }
 
-const PROBE_REASON_MESSAGES: Record<string, string> = {
-  auth_failed: "Xác thực thất bại — khóa API không đúng hoặc không có quyền truy cập.",
-  not_found: "Không tìm thấy đường dẫn /models trên Base URL đã cấu hình.",
-  unreachable: "Không thể kết nối tới máy chủ cung cấp LLM.",
-  timeout: "Hết thời gian chờ khi kiểm tra kết nối tới máy chủ LLM.",
-  bad_response: "Máy chủ LLM trả về phản hồi không hợp lệ hoặc vượt giới hạn kích thước.",
+const PROBE_REASON_KEYS: Record<string, MessageKey> = {
+  auth_failed: "byok.probeReason.auth_failed",
+  not_found: "byok.probeReason.not_found",
+  unreachable: "byok.probeReason.unreachable",
+  timeout: "byok.probeReason.timeout",
+  bad_response: "byok.probeReason.bad_response",
 };
 
-export function formatProbeResult(result: ByokProbeResult): {
+export function formatProbeResult(
+  result: ByokProbeResult,
+  langOrT?: Lang | TranslateFn,
+): {
   ok: boolean;
   message: string;
 } {
+  const t = resolveTranslator(langOrT);
   const latency = formatDurationMs(result.latency_ms);
   if (result.ok) {
     const model = modelIdForLabel(result.model);
     const provider = model ? `${result.provider_host} · ${model}` : result.provider_host;
     const modelNote =
       result.model_listed === true
-        ? "mô hình có trong danh sách"
+        ? t("byok.probeModelListed")
         : result.model_listed === false
-          ? "lưu ý: mô hình không có trong danh sách /models"
-          : "kết nối sẵn sàng";
+          ? t("byok.probeModelMissing")
+          : t("byok.probeReady");
     return {
       ok: true,
-      message: `Kết nối thành công tới ${provider} (${modelNote}) · ${latency}`,
+      message: t("byok.probeSuccess", { provider, modelNote, latency }),
     };
   }
-  const reasonText =
-    PROBE_REASON_MESSAGES[result.reason] ??
-    `Kiểm tra kết nối thất bại (${result.reason}).`;
+  const reasonKey = PROBE_REASON_KEYS[result.reason];
+  const reasonText = reasonKey
+    ? t(reasonKey)
+    : t("byok.probeFailFallback", { reason: result.reason });
   return {
     ok: false,
     message: latency ? `${reasonText} (${latency})` : reasonText,

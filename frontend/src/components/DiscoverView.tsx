@@ -6,8 +6,10 @@ import type {
   DiscoverTopic,
 } from "../api/types.ts";
 import { DISCOVER_TOPIC_PILLS, MAX_SELECTED_ARTICLES } from "../lib/discover.ts";
+import { useI18n } from "../lib/i18n.ts";
 import { DiscoverCard } from "./DiscoverCard.tsx";
 import { DiscoverEmptyState, DiscoverErrorState } from "./EmptyState.tsx";
+import type { SaveableArticle } from "./SavedView.tsx";
 import { TopicPillsBar } from "./TopicPillsBar.tsx";
 
 export type DiscoverFeedState =
@@ -22,6 +24,7 @@ interface DiscoverViewProps {
   excludedCount: number;
   hasCustomFilters: boolean;
   selectedArticleIds: readonly string[];
+  savedIds?: ReadonlySet<string>;
   serverAiUnavailable: boolean;
   personalizeBtnRef?: RefObject<HTMLButtonElement | null>;
   onSelectTopic: (topic: DiscoverTopic) => void;
@@ -31,15 +34,17 @@ interface DiscoverViewProps {
   onClearSelection: () => void;
   onVerifySingle: (card: DiscoverCardDto) => void;
   onVerifySelected: () => void;
+  onToggleSave?: (article: SaveableArticle) => void;
+  onShareArticle?: (article: { title: string; url: string | null }) => void;
 }
 
-function DiscoverSkeleton() {
+function DiscoverSkeleton({ ariaLabel }: { ariaLabel: string }) {
   return (
     <div
       className="discover-grid"
       data-testid="discover-skeleton"
       aria-busy="true"
-      aria-label="Đang tải bản tin khám phá"
+      aria-label={ariaLabel}
     >
       <div className="discover-card is-featured" aria-hidden="true">
         <div className="discover-featured-main">
@@ -76,6 +81,7 @@ export function DiscoverView({
   excludedCount,
   hasCustomFilters,
   selectedArticleIds,
+  savedIds,
   serverAiUnavailable,
   personalizeBtnRef,
   onSelectTopic,
@@ -85,7 +91,10 @@ export function DiscoverView({
   onClearSelection,
   onVerifySingle,
   onVerifySelected,
+  onToggleSave,
+  onShareArticle,
 }: DiscoverViewProps) {
+  const { t } = useI18n();
   const topicMeta =
     DISCOVER_TOPIC_PILLS.find((pill) => pill.id === activeTopic) ?? DISCOVER_TOPIC_PILLS[0];
   const selectedSet = new Set(selectedArticleIds);
@@ -95,7 +104,7 @@ export function DiscoverView({
     <section
       className="view-section"
       data-testid="discover-view"
-      aria-label="Bản tin công nghệ Khám phá"
+      aria-label={t("discover.viewAria")}
     >
       <TopicPillsBar
         activeTopic={activeTopic}
@@ -105,7 +114,7 @@ export function DiscoverView({
         onOpenPersonalize={onOpenPersonalize}
       />
 
-      {feedState.kind === "loading" && <DiscoverSkeleton />}
+      {feedState.kind === "loading" && <DiscoverSkeleton ariaLabel={t("discover.skeletonAria")} />}
 
       {feedState.kind === "error" && (
         <DiscoverErrorState
@@ -118,7 +127,7 @@ export function DiscoverView({
       {feedState.kind === "ready" &&
         (feedState.data.items.length === 0 ? (
           <DiscoverEmptyState
-            topicLabel={topicMeta.label}
+            topicLabel={t(topicMeta.labelKey)}
             days={days}
             excludedCount={excludedCount}
             onOpenPersonalize={() => onOpenPersonalize(personalizeBtnRef?.current)}
@@ -134,8 +143,11 @@ export function DiscoverView({
                 selected={selectedSet.has(card.article_id)}
                 selectionDisabled={atLimit}
                 serverAiUnavailable={serverAiUnavailable}
+                saved={savedIds?.has(card.article_id) ?? false}
                 onToggleSelect={onToggleSelectArticle}
                 onVerifySingle={onVerifySingle}
+                onToggleSave={onToggleSave}
+                onShare={onShareArticle}
               />
             ))}
           </div>
@@ -146,11 +158,14 @@ export function DiscoverView({
           className="basket-floating-bar"
           data-testid="discover-basket-bar"
           role="region"
-          aria-label="Danh sách bài viết đã chọn để kiểm chứng"
+          aria-label={t("discover.basketRegionAria")}
         >
           <div className="source-tag-group">
             <strong>
-              Đã chọn {selectedArticleIds.length}/{MAX_SELECTED_ARTICLES} bài viết
+              {t("discover.basketCount", {
+                count: selectedArticleIds.length,
+                max: MAX_SELECTED_ARTICLES,
+              })}
             </strong>
             <button
               type="button"
@@ -158,7 +173,7 @@ export function DiscoverView({
               data-testid="discover-clear-selection-btn"
               onClick={onClearSelection}
             >
-              Bỏ chọn
+              {t("discover.clearSelection")}
             </button>
           </div>
           <button
@@ -170,7 +185,7 @@ export function DiscoverView({
             onClick={onVerifySelected}
           >
             <ShieldCheck size={15} aria-hidden="true" />
-            <span>Kiểm chứng &amp; tóm tắt</span>
+            <span>{t("discover.verifyAndSummarize")}</span>
           </button>
         </div>
       )}

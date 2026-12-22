@@ -1,19 +1,25 @@
-import { BookOpen, Clock, ExternalLink } from "lucide-react";
+import { Bookmark, BookmarkCheck, BookOpen, Clock, ExternalLink, Share2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { SourceView } from "../api/types.ts";
-import { ORIGIN_LABELS, formatDateTime } from "../lib/messages.ts";
+import { useI18n } from "../lib/i18n.ts";
+import { ORIGIN_LABEL_KEYS } from "../lib/messages.ts";
 import { handleRovingTabKeyDown } from "../lib/rovingTab.ts";
 import { safeHttpUrl } from "../lib/urls.ts";
 import type { ActiveCitation } from "./DigestItemCard.tsx";
 import { SafeHighlight } from "./SafeHighlight.tsx";
+import type { SaveableArticle } from "./SavedView.tsx";
 
 interface SourcePaneProps {
   sources: SourceView[];
   selectedArticleId: string | null;
   onSelectArticle: (articleId: string) => void;
   activeCitation: ActiveCitation | null;
-  fallbackQuotesByArticle: Record<string, string[]>;
+  fallbackQuotesByArticle: ReadonlyMap<string, string[]>;
   highlightKeywords?: readonly string[];
+  readOnly?: boolean;
+  savedIds?: ReadonlySet<string>;
+  onToggleSaveSource?: (article: SaveableArticle) => void;
+  onShareSource?: (article: { title: string; url: string | null }) => void;
 }
 
 export function SourcePane({
@@ -23,7 +29,12 @@ export function SourcePane({
   activeCitation,
   fallbackQuotesByArticle,
   highlightKeywords = [],
+  readOnly = false,
+  savedIds,
+  onToggleSaveSource,
+  onShareSource,
 }: SourcePaneProps) {
+  const { t, formatDate } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
   const tablistRef = useRef<HTMLDivElement>(null);
 
@@ -71,13 +82,13 @@ export function SourcePane({
       <aside
         className="glass-surface source-pane"
         data-testid="source-pane"
-        aria-label="Khung đối chiếu câu nguồn"
+        aria-label={t("workbench.sourcePaneAria")}
       >
         <div className="source-pane-head">
-          <h2 className="source-doc-title">Chưa có bài nguồn đang chọn</h2>
+          <h2 className="source-doc-title">{t("workbench.noSourceTitle")}</h2>
           <div className="source-doc-meta">
             <BookOpen size={14} aria-hidden="true" />
-            <span>Tổng hợp bản tin để đối chiếu nguyên văn câu nguồn</span>
+            <span>{t("workbench.noSourceDesc")}</span>
           </div>
         </div>
       </aside>
@@ -88,13 +99,18 @@ export function SourcePane({
   const expiredQuotes =
     activeCitation && activeCitation.articleId === activeSource.article_id
       ? [activeCitation.quote]
-      : (fallbackQuotesByArticle[activeSource.article_id] ?? []);
+      : (fallbackQuotesByArticle.get(activeSource.article_id) ?? []);
+
+  const isWebSource = activeSource.origin_type === "web";
+  const showSourceActions = !readOnly && isWebSource && (Boolean(onToggleSaveSource) || Boolean(onShareSource));
+  const isSaved = savedIds?.has(activeSource.article_id) ?? false;
+  const displayTitle = activeSource.title || activeSource.source || t("workbench.sourceDocFallback");
 
   return (
     <aside
       className="glass-surface source-pane"
       data-testid="source-pane"
-      aria-label="Khung đối chiếu câu nguồn"
+      aria-label={t("workbench.sourcePaneAria")}
     >
       <div className="source-pane-head">
         {sources.length > 0 && (
@@ -102,7 +118,7 @@ export function SourcePane({
             ref={tablistRef}
             className="source-switcher"
             role="tablist"
-            aria-label="Chọn bài viết nguồn"
+            aria-label={t("workbench.sourceSwitcherAria")}
             data-testid="source-switcher"
           >
             {sources.map((src, index) => {
@@ -133,9 +149,54 @@ export function SourcePane({
           </div>
         )}
 
-        <h2 className="source-doc-title">
-          {activeSource.title || activeSource.source || "Tài liệu nguồn"}
-        </h2>
+        <div className="source-pane-title-row">
+          <h2 className="source-doc-title">{displayTitle}</h2>
+          {showSourceActions && (
+            <div className="card-action-group" data-testid="source-pane-actions">
+              {onToggleSaveSource && (
+                <button
+                  type="button"
+                  className={`icon-action-btn${isSaved ? " is-saved" : ""}`}
+                  data-testid={`source-save-${activeSource.article_id}`}
+                  aria-pressed={isSaved}
+                  aria-label={
+                    isSaved
+                      ? t("saved.removeAria", { title: displayTitle })
+                      : t("saved.addAria", { title: displayTitle })
+                  }
+                  onClick={() =>
+                    onToggleSaveSource({
+                      article_id: activeSource.article_id,
+                      title: displayTitle,
+                      url: activeSource.url,
+                      source: activeSource.source || displayTitle,
+                    })
+                  }
+                >
+                  {isSaved ? (
+                    <BookmarkCheck size={16} aria-hidden="true" />
+                  ) : (
+                    <Bookmark size={16} aria-hidden="true" />
+                  )}
+                  <span className="action-btn-text">{isSaved ? t("saved.saved") : t("saved.save")}</span>
+                </button>
+              )}
+
+              {onShareSource && (
+                <button
+                  type="button"
+                  className="icon-action-btn"
+                  data-testid={`source-share-${activeSource.article_id}`}
+                  aria-label={t("share.articleAria", { title: displayTitle })}
+                  onClick={() => onShareSource({ title: displayTitle, url: activeSource.url })}
+                >
+                  <Share2 size={16} aria-hidden="true" />
+                  <span className="action-btn-text">{t("share.button")}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="source-doc-meta">
           {safeHref ? (
@@ -152,7 +213,9 @@ export function SourcePane({
           ) : (
             <span className="wrap-anywhere">
               {activeSource.source ||
-                (activeSource.origin_type ? ORIGIN_LABELS[activeSource.origin_type] : "Nguồn nội bộ")}
+                (activeSource.origin_type
+                  ? t(ORIGIN_LABEL_KEYS[activeSource.origin_type])
+                  : t("workbench.internalOriginFallback"))}
             </span>
           )}
           <span aria-hidden="true">·</span>
@@ -160,7 +223,7 @@ export function SourcePane({
           {activeSource.published_at && (
             <>
               <span aria-hidden="true">·</span>
-              <span>{formatDateTime(activeSource.published_at)}</span>
+              <span>{formatDate(activeSource.published_at)}</span>
             </>
           )}
         </div>
@@ -175,10 +238,7 @@ export function SourcePane({
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             <div className="warning-row" role="status">
               <Clock size={15} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden="true" />
-              <span>
-                Toàn văn câu nguồn đã hết hạn lưu trữ theo chính sách TTL. Trích dẫn bằng chứng gốc
-                đi kèm nhận định vẫn được giữ lại bên dưới:
-              </span>
+              <span>{t("workbench.expiredNotice")}</span>
             </div>
             {expiredQuotes.length > 0 ? (
               expiredQuotes.map((quote, idx) => (
@@ -187,9 +247,7 @@ export function SourcePane({
                 </blockquote>
               ))
             ) : (
-              <p className="feed-desc">
-                Hãy bấm vào một thẻ trích dẫn ở cột bản tin để xem nguyên văn trích dẫn bằng chứng.
-              </p>
+              <p className="feed-desc">{t("workbench.expiredFallbackHint")}</p>
             )}
           </div>
         ) : (

@@ -4218,3 +4218,293 @@ html[data-mode="dev"] .sentence-row.is-contra-active .sentence-id-tag {
     background: var(--bg-surface-subtle) !important;
   }
 }
+
+/* =========================================================================
+   PHASE 9 — SAVED, SHARE, OAUTH, LANGUAGE SWITCH
+   ========================================================================= */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* VI | EN segmented control (radiogroup) beside the theme switcher */
+.lang-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.lang-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition:
+    background-color var(--dur-fast) var(--ease-editorial),
+    color var(--dur-fast) var(--ease-editorial);
+}
+
+.lang-seg-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.lang-seg-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.lang-collapsed-btn {
+  display: none;
+}
+
+.lang-collapsed-code {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.app-shell.rail-collapsed .lang-switcher {
+  display: none;
+}
+
+.app-shell.rail-collapsed .lang-collapsed-btn {
+  display: flex;
+}
+
+.discover-card-footer {
+  flex-wrap: wrap;
+}
+
+/* Save / Share icon actions on cards, search hits and the SourcePane header */
+.card-action-group,
+.search-hit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.icon-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) var(--ease-editorial),
+    border-color var(--dur-fast) var(--ease-editorial),
+    color var(--dur-fast) var(--ease-editorial);
+}
+
+.icon-action-btn:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  color: var(--ink-primary);
+}
+
+.icon-action-btn.is-saved {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+
+.source-pane-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.source-pane-title-row .source-doc-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.source-pane-title-row .card-action-group {
+  flex-shrink: 0;
+}
+
+.saved-expired-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.saved-expired-helper {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+/* Share B link panel (history rows and the detail view) */
+.history-share-row,
+.detail-share-row {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.share-link-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.share-link-url {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--bg-surface-subtle);
+  color: var(--ink-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.share-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* OAuth buttons above the Magic Link form */
+.auth-oauth-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-oauth-btn {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+/* Public read-only shared brief (/s/<token>) */
+.shared-shell {
+  min-height: 100vh;
+}
+
+.shared-brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--ink-primary);
+  text-decoration: none;
+}
+
+.shared-lang-toggle {
+  min-width: 44px;
+}
+
+:is(.btn-touch, .shared-shell .btn, .auth-oauth-btn, .lang-seg-btn, .lang-collapsed-btn, .icon-action-btn),
+:is(.btn-touch, .shared-shell .btn, .auth-oauth-btn, .lang-seg-btn, .lang-collapsed-btn, .icon-action-btn):hover:not(:disabled) {
+  min-width: 44px;
+  min-height: 44px;
+  border-color: var(--ink-muted);
+}
+
+.shared-readonly-banner {
+  margin: 16px 0;
+}
+
+.shared-banner-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.saved-guest-banner {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .lang-seg-btn,
+  .icon-action-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .app-shell.rail-collapsed .lang-switcher {
+    display: grid;
+  }
+
+  .app-shell.rail-collapsed .lang-collapsed-btn {
+    display: none;
+  }
+
+  /* Save/Share collapse to icon-only; aria-label carries the name. */
+  .action-btn-text {
+    display: none;
+  }
+
+  .shared-shell .topbar-right .btn span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lang-seg-btn,
+  .icon-action-btn {
+    transition: none;
+  }
+}

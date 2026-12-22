@@ -1,9 +1,12 @@
-import { ExternalLink, ShieldCheck } from "lucide-react";
+import { Bookmark, BookmarkCheck, Clock, ExternalLink, Share2, ShieldCheck } from "lucide-react";
 import type { DiscoverCard as DiscoverCardDto, FilterContentKind } from "../api/types.ts";
-import { formatRelativeTimeVi } from "../lib/discover.ts";
-import { CONTENT_KIND_LABELS, formatDateTime } from "../lib/messages.ts";
+import { formatRelativeTime } from "../lib/discover.ts";
+import { useI18n } from "../lib/i18n.ts";
+import type { TranslateFn } from "../lib/i18n.ts";
+import { CONTENT_KIND_LABEL_KEYS } from "../lib/messages.ts";
 import { safeHttpUrl } from "../lib/urls.ts";
 import { SafeHighlight } from "./SafeHighlight.tsx";
+import type { SaveableArticle } from "./SavedView.tsx";
 
 interface DiscoverCardProps {
   card: DiscoverCardDto;
@@ -11,21 +14,25 @@ interface DiscoverCardProps {
   selected: boolean;
   selectionDisabled?: boolean;
   serverAiUnavailable?: boolean;
+  saved?: boolean;
+  expired?: boolean;
   onToggleSelect: (articleId: string) => void;
   onVerifySingle: (card: DiscoverCardDto) => void;
+  onToggleSave?: (article: SaveableArticle) => void;
+  onShare?: (article: { title: string; url: string | null }) => void;
 }
 
-function formatContentKind(kind: string): string {
-  if (kind in CONTENT_KIND_LABELS) {
-    return CONTENT_KIND_LABELS[kind as FilterContentKind];
+function formatContentKind(kind: string, t: TranslateFn): string {
+  if (kind in CONTENT_KIND_LABEL_KEYS) {
+    return t(CONTENT_KIND_LABEL_KEYS[kind as FilterContentKind]);
   }
-  return kind || "Bài viết";
+  return kind || t("contentKind.fallback");
 }
 
-function formatLanguageLabel(language: string | null): string {
-  if (language === "vi") return "Tiếng Việt";
-  if (language === "en") return "Tiếng Anh";
-  return language ? language.toUpperCase() : "Chưa gắn nhãn";
+function formatLanguageLabel(language: string | null, t: TranslateFn): string {
+  if (language === "vi") return t("discover.langVi");
+  if (language === "en") return t("discover.langEn");
+  return language ? language.toUpperCase() : t("discover.langUntagged");
 }
 
 export function DiscoverCard({
@@ -34,12 +41,17 @@ export function DiscoverCard({
   selected,
   selectionDisabled = false,
   serverAiUnavailable = false,
+  saved = false,
+  expired = false,
   onToggleSelect,
   onVerifySingle,
+  onToggleSave,
+  onShare,
 }: DiscoverCardProps) {
+  const { lang, t, formatDate } = useI18n();
   const safeHref = safeHttpUrl(card.url);
-  const relativeTime = formatRelativeTimeVi(card.published_at);
-  const fullTime = formatDateTime(card.published_at);
+  const relativeTime = formatRelativeTime(card.published_at, lang);
+  const fullTime = formatDate(card.published_at);
 
   const chipSource =
     card.matched_keywords.length > 0 ? card.matched_keywords : card.matched_clusters;
@@ -48,6 +60,48 @@ export function DiscoverCard({
 
   const hasKeywordMetadata =
     card.matched_clusters.length > 0 || card.matched_keywords.length > 0;
+
+  const saveButton = onToggleSave ? (
+    <button
+      type="button"
+      className={`icon-action-btn${saved ? " is-saved" : ""}`}
+      data-testid={`discover-save-${card.article_id}`}
+      aria-pressed={saved}
+      aria-label={
+        saved
+          ? t("saved.removeAria", { title: card.title })
+          : t("saved.addAria", { title: card.title })
+      }
+      onClick={() =>
+        onToggleSave({
+          article_id: card.article_id,
+          title: card.title,
+          url: card.url,
+          source: card.source,
+        })
+      }
+    >
+      {saved ? (
+        <BookmarkCheck size={16} aria-hidden="true" />
+      ) : (
+        <Bookmark size={16} aria-hidden="true" />
+      )}
+      <span className="action-btn-text">{saved ? t("saved.saved") : t("saved.save")}</span>
+    </button>
+  ) : null;
+
+  const shareButton = onShare ? (
+    <button
+      type="button"
+      className="icon-action-btn"
+      data-testid={`discover-share-${card.article_id}`}
+      aria-label={t("share.articleAria", { title: card.title })}
+      onClick={() => onShare({ title: card.title, url: card.url })}
+    >
+      <Share2 size={16} aria-hidden="true" />
+      <span className="action-btn-text">{t("share.button")}</span>
+    </button>
+  ) : null;
 
   if (variant === "featured") {
     return (
@@ -69,7 +123,9 @@ export function DiscoverCard({
               {relativeTime}
             </time>
             <span className="meta-badge verified">
-              {card.match_tier === "in_profile" ? "Khớp hồ sơ" : "Nổi bật"}
+              {card.match_tier === "in_profile"
+                ? t("discover.inProfileBadge")
+                : t("discover.highlightBadge")}
             </span>
           </div>
 
@@ -94,33 +150,37 @@ export function DiscoverCard({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="external-source-link"
-                aria-label={`Mở bài viết gốc: ${card.title}`}
+                aria-label={t("discover.readOriginalAria", { title: card.title })}
               >
-                <span>Đọc nguồn gốc</span>
+                <span>{t("discover.readOriginal")}</span>
                 <ExternalLink size={13} aria-hidden="true" />
               </a>
             ) : (
               <span className="feed-domain">{card.source}</span>
             )}
 
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              data-testid={`discover-verify-${card.article_id}`}
-              disabled={serverAiUnavailable}
-              aria-describedby={serverAiUnavailable ? "server-ai-unavailable-notice" : undefined}
-              onClick={() => onVerifySingle(card)}
-            >
-              <ShieldCheck size={15} aria-hidden="true" />
-              <span>Kiểm chứng</span>
-            </button>
+            <div className="card-action-group">
+              {saveButton}
+              {shareButton}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                data-testid={`discover-verify-${card.article_id}`}
+                disabled={serverAiUnavailable}
+                aria-describedby={serverAiUnavailable ? "server-ai-unavailable-notice" : undefined}
+                onClick={() => onVerifySingle(card)}
+              >
+                <ShieldCheck size={15} aria-hidden="true" />
+                <span>{t("discover.verify")}</span>
+              </button>
+            </div>
           </div>
         </div>
 
         <div className="discover-featured-inset" data-testid="discover-featured-inset">
           {hasKeywordMetadata ? (
             <div>
-              <h3 className="discover-inset-heading">Cụm chủ đề khớp</h3>
+              <h3 className="discover-inset-heading">{t("discover.matchedClustersHeading")}</h3>
               <div className="discover-chips-row">
                 {(card.matched_clusters.length > 0
                   ? card.matched_clusters
@@ -150,30 +210,30 @@ export function DiscoverCard({
               )}
               <dl className="discover-inset-meta-list" style={{ marginTop: "12px" }}>
                 <div className="discover-inset-meta-row">
-                  <dt>Loại nội dung</dt>
-                  <dd>{formatContentKind(card.content_kind)}</dd>
+                  <dt>{t("discover.contentKindLabel")}</dt>
+                  <dd>{formatContentKind(card.content_kind, t)}</dd>
                 </div>
               </dl>
             </div>
           ) : (
             <dl className="discover-inset-meta-list" data-testid="discover-featured-fallback-meta">
               <div className="discover-inset-meta-row">
-                <dt>Nguồn tin</dt>
+                <dt>{t("discover.sourceLabel")}</dt>
                 <dd>
                   {card.source}
                   {card.source_kind ? ` (${card.source_kind})` : ""}
                 </dd>
               </div>
               <div className="discover-inset-meta-row">
-                <dt>Loại nội dung</dt>
-                <dd>{formatContentKind(card.content_kind)}</dd>
+                <dt>{t("discover.contentKindLabel")}</dt>
+                <dd>{formatContentKind(card.content_kind, t)}</dd>
               </div>
               <div className="discover-inset-meta-row">
-                <dt>Ngôn ngữ bài viết</dt>
-                <dd>{formatLanguageLabel(card.language)}</dd>
+                <dt>{t("discover.articleLanguageLabel")}</dt>
+                <dd>{formatLanguageLabel(card.language, t)}</dd>
               </div>
               <div className="discover-inset-meta-row">
-                <dt>Xuất bản</dt>
+                <dt>{t("discover.publishedLabel")}</dt>
                 <dd>{fullTime}</dd>
               </div>
             </dl>
@@ -188,7 +248,7 @@ export function DiscoverCard({
               disabled={!selected && selectionDisabled}
               onChange={() => onToggleSelect(card.article_id)}
             />
-            <span>Thêm vào danh sách kiểm chứng</span>
+            <span>{t("discover.addToVerifyList")}</span>
           </label>
         </div>
       </article>
@@ -217,7 +277,7 @@ export function DiscoverCard({
 
         <label
           className="discover-select-label"
-          aria-label={`Chọn bài viết "${card.title}" để kiểm chứng`}
+          aria-label={t("discover.selectArticleAria", { title: card.title })}
         >
           <input
             type="checkbox"
@@ -229,6 +289,16 @@ export function DiscoverCard({
           />
         </label>
       </div>
+
+      {expired && (
+        <div className="saved-expired-block" data-testid={`saved-expired-${card.article_id}`}>
+          <span className="meta-badge warning">
+            <Clock size={12} aria-hidden="true" />
+            <span>{t("saved.expiredBadge")}</span>
+          </span>
+          <p className="saved-expired-helper">{t("saved.expiredHelper")}</p>
+        </div>
+      )}
 
       <h3 className="discover-card-title">
         <button
@@ -262,26 +332,30 @@ export function DiscoverCard({
             target="_blank"
             rel="noopener noreferrer"
             className="external-source-link"
-            aria-label={`Mở bài viết gốc: ${card.title}`}
+            aria-label={t("discover.readOriginalAria", { title: card.title })}
           >
             <ExternalLink size={14} aria-hidden="true" />
-            <span>Nguồn gốc</span>
+            <span>{t("discover.sourceShort")}</span>
           </a>
         ) : (
           <span className="feed-domain">{card.source}</span>
         )}
 
-        <button
-          type="button"
-          className="discover-verify-btn"
-          data-testid={`discover-verify-${card.article_id}`}
-          disabled={serverAiUnavailable}
-          aria-describedby={serverAiUnavailable ? "server-ai-unavailable-notice" : undefined}
-          onClick={() => onVerifySingle(card)}
-        >
-          <ShieldCheck size={14} aria-hidden="true" />
-          <span>Kiểm chứng</span>
-        </button>
+        <div className="card-action-group">
+          {saveButton}
+          {shareButton}
+          <button
+            type="button"
+            className="discover-verify-btn"
+            data-testid={`discover-verify-${card.article_id}`}
+            disabled={serverAiUnavailable}
+            aria-describedby={serverAiUnavailable ? "server-ai-unavailable-notice" : undefined}
+            onClick={() => onVerifySingle(card)}
+          >
+            <ShieldCheck size={14} aria-hidden="true" />
+            <span>{t("discover.verify")}</span>
+          </button>
+        </div>
       </div>
     </article>
   );

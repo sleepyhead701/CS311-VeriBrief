@@ -11,7 +11,9 @@ import type {
   WebSourceInput,
 } from "../api/types.ts";
 import { validateModelId } from "./llmProviders.ts";
-import { formatCount, MISSING_SOURCES_MESSAGE } from "./messages.ts";
+import { translate } from "./i18n.ts";
+import type { Lang } from "./i18n.ts";
+import { formatCount } from "./messages.ts";
 import { validateWebUrl } from "./urls.ts";
 
 export const DEFAULT_TOP_K = 5;
@@ -30,13 +32,14 @@ export function inferCustomSourceKind(url: string): "rss" | "web" {
   return FEED_URL_HINT_RE.test(url.trim()) ? "rss" : "web";
 }
 
-export function validateSourceInput(source: WebSourceInput): string | null {
+function validateSourceInput(source: WebSourceInput, lang: Lang): string | null {
   const locator = source.locator.trim();
   if (!locator) {
     return "Định danh nguồn tin không được để trống.";
   }
   if (source.kind === "rss" || source.kind === "web") {
-    return validateWebUrl(locator);
+    const invalid = validateWebUrl(locator);
+    return invalid ? translate(lang, invalid.key, invalid.params) : null;
   }
   if (source.kind === "github") {
     if (
@@ -139,7 +142,7 @@ function toUtcIso(dateTime: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
-function buildInputs(source: SourceDraft): {
+function buildInputs(source: SourceDraft, lang: Lang): {
   inputs: BriefInput[];
   files?: Record<string, File>;
 } | ValidationError {
@@ -197,7 +200,7 @@ function buildInputs(source: SourceDraft): {
 
   if (source.tab === "sources") {
     if (source.sources.length === 0) {
-      return { error: MISSING_SOURCES_MESSAGE };
+      return { error: translate(lang, "sources.missingSources") };
     }
     if (source.sources.length > MAX_WEB_SOURCES) {
       return { error: `Chỉ được theo dõi tối đa ${MAX_WEB_SOURCES} nguồn tin trong một lần tổng hợp.` };
@@ -206,7 +209,7 @@ function buildInputs(source: SourceDraft): {
     for (const [index, entry] of source.sources.entries()) {
       const locator = entry.locator.trim();
       const name = entry.name?.trim();
-      const validationError = validateSourceInput({ ...entry, locator });
+      const validationError = validateSourceInput({ ...entry, locator }, lang);
       if (validationError) {
         return { error: `Nguồn #${index + 1}: ${validationError}` };
       }
@@ -228,7 +231,7 @@ function buildInputs(source: SourceDraft): {
   }
   for (const [index, url] of urls.entries()) {
     const error = validateWebUrl(url);
-    if (error) return { error: `URL dòng ${index + 1}: ${error}` };
+    if (error) return { error: `URL dòng ${index + 1}: ${translate(lang, error.key, error.params)}` };
   }
   return {
     inputs: [
@@ -246,7 +249,7 @@ function isIntegerInRange(value: number, min: number, max: number): boolean {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
-export function buildBriefRequest(draft: BriefDraft): SubmitBriefPayload | ValidationError {
+export function buildBriefRequest(draft: BriefDraft, lang: Lang = "vi"): SubmitBriefPayload | ValidationError {
   const { interests, excluded, contentKinds, topK, days, devOptions } = draft;
   const description = draft.profileFilters ? draft.description : draft.description.trim();
   if (interests.length === 0) return { error: "Vui lòng nhập ít nhất 1 chủ đề quan tâm (tối đa 30 chủ đề)." };
@@ -262,7 +265,7 @@ export function buildBriefRequest(draft: BriefDraft): SubmitBriefPayload | Valid
   if (!isIntegerInRange(topK, 1, 20)) return { error: "Số mục tối đa (top_k) phải là số nguyên từ 1 đến 20." };
   if (!isIntegerInRange(days, 1, 90)) return { error: "Khoảng thời gian lọc (days) phải là số nguyên từ 1 đến 90 ngày." };
 
-  const built = buildInputs(draft.source);
+  const built = buildInputs(draft.source, lang);
   if ("error" in built) return built;
 
   const options: BriefOptions = { top_k: topK, days, language: draft.outputLanguage };

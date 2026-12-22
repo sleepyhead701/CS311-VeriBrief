@@ -41,14 +41,16 @@ create policy shared_runs_owner_insert on public.shared_runs for insert to authe
         -- enforces the shareability rule (API_CONTRACT §16), not only the backend.
         and payload ->> 'version' = '1'
         and payload -> 'run' ->> 'run_id' = shared_runs.run_id
-        and coalesce((payload -> 'run' -> 'options' ->> 'verify')::boolean, false)
+        and jsonb_typeof(payload #> '{run,options,verify}') = 'boolean'
+        and payload #> '{run,options,verify}' = 'true'::jsonb
         and payload -> 'run' ->> 'status' = 'completed'
         and payload -> 'run' ->> 'workspace' = 'user'
         and exists (select 1 from public.runs r
                     where r.run_id = shared_runs.run_id and r.owner_id = (select auth.uid())
                       and r.status = 'completed'
                       and r.payload ->> 'workspace' = 'user'
-                      and coalesce((r.payload -> 'options' ->> 'verify')::boolean, false))
+                      and jsonb_typeof(r.payload #> '{options,verify}') = 'boolean'
+                      and r.payload #> '{options,verify}' = 'true'::jsonb)
     );
 
 drop policy if exists shared_runs_owner_delete on public.shared_runs;

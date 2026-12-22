@@ -1,5 +1,7 @@
 ﻿import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "./i18n.ts";
+import type { TranslateFn } from "./i18n.ts";
 
 export interface AuthUser {
   id: string;
@@ -8,7 +10,11 @@ export interface AuthUser {
 
 export type AuthStatus = "disabled" | "loading" | "signed_out" | "signed_in";
 
+export type OAuthProvider = "google" | "azure";
+export type OAuthErrorKey = "auth.oauth.cancelled" | "auth.oauth.failed" | "auth.oauth.callbackFailed";
+
 export type MagicLinkOutcome = { ok: true } | { ok: false; message: string };
+export type OAuthOutcome = { ok: true } | { ok: false; message: string };
 export type SignOutOutcome = { ok: true; remotelyRevoked: boolean } | { ok: false };
 
 export interface SupabaseAuthState {
@@ -18,8 +24,11 @@ export interface SupabaseAuthState {
   accessToken: string | null;
   identityGeneration: number;
   signOutNotice: string | null;
+  oauthError: OAuthErrorKey | null;
+  clearOAuthError: () => void;
   getAccessToken: (userId: string) => Promise<string | null>;
   sendMagicLink: (email: string) => Promise<MagicLinkOutcome>;
+  signInWithOAuth: (provider: OAuthProvider) => Promise<OAuthOutcome>;
   signOut: () => Promise<SignOutOutcome>;
 }
 
@@ -29,6 +38,92 @@ interface SupabaseEnvConfig {
 }
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+export const AUTH_URL_PARAMS: readonly string[] = [
+  "access_token",
+  "refresh_token",
+  "expires_at",
+  "expires_in",
+  "token_type",
+  "type",
+  "provider_token",
+  "provider_refresh_token",
+  "code",
+  "sb_flow_id",
+  "error",
+  "error_code",
+  "error_description",
+];
+
+const AUTH_PARAM_SET = new Set<string>(AUTH_URL_PARAMS);
+
+export function readOAuthRedirectError(
+  loc: Pick<Location, "search" | "hash">,
+): OAuthErrorKey | null {
+  const searchParams = new URLSearchParams(loc.search || "");
+  const rawHash = (loc.hash || "").replace(/^#/, "");
+  const hashParams = rawHash.includes("=") ? new URLSearchParams(rawHash) : new URLSearchParams();
+
+  const error = searchParams.get("error") ?? hashParams.get("error");
+  const errorCode = searchParams.get("error_code") ?? hashParams.get("error_code");
+  const errorDescription =
+    searchParams.get("error_description") ?? hashParams.get("error_description");
+
+  if (error === null && errorCode === null && errorDescription === null) {
+    return null;
+  }
+
+  const normalizedError = (error ?? "").trim().toLowerCase();
+  const normalizedCode = (errorCode ?? "").trim().toLowerCase();
+  if (normalizedError === "access_denied" || normalizedCode === "access_denied") {
+    return "auth.oauth.cancelled";
+  }
+
+  return "auth.oauth.failed";
+}
+
+export function scrubAuthParams(rawUrl: string): string {
+  const isAbsolute = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(rawUrl);
+  let parsed: URL;
+  try {
+    parsed = isAbsolute ? new URL(rawUrl) : new URL(rawUrl, "https://veribrief.invalid");
+  } catch {
+    return rawUrl;
+  }
+
+  let changed = false;
+  for (const key of AUTH_URL_PARAMS) {
+    if (parsed.searchParams.has(key)) {
+      parsed.searchParams.delete(key);
+      changed = true;
+    }
+  }
+
+  const rawHash = parsed.hash.replace(/^#/, "");
+  if (rawHash.length > 0 && rawHash.includes("=")) {
+    const hashParams = new URLSearchParams(rawHash);
+    let hashChanged = false;
+    for (const key of Array.from(hashParams.keys())) {
+      if (AUTH_PARAM_SET.has(key)) {
+        hashParams.delete(key);
+        hashChanged = true;
+      }
+    }
+    if (hashChanged) {
+      changed = true;
+      const nextHash = hashParams.toString();
+      parsed.hash = nextHash ? `#${nextHash}` : "";
+    }
+  }
+
+  if (!changed) {
+    return rawUrl;
+  }
+
+  return isAbsolute
+    ? `${parsed.origin}${parsed.pathname}${parsed.search}${parsed.hash}`
+    : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
 
 function readSupabaseConfig(): SupabaseEnvConfig | null {
   const url = String(import.meta.env.VITE_SUPABASE_URL ?? "").trim();
@@ -53,6 +148,9 @@ function readSupabaseConfig(): SupabaseEnvConfig | null {
 let cachedClientPromise: Promise<SupabaseClient> | null = null;
 let cachedConfigKey = "";
 
+// Exact redirect URLs use the SDK's fixed verifier key across navigations.
+const PKCE_FLOW_STORAGE = /-auth-token-(?:flows|flow-[a-f0-9]{32})-code-verifier$/;
+
 export function isSupabaseAuthConfigured(): boolean {
   return readSupabaseConfig() !== null;
 }
@@ -67,30 +165,53 @@ async function getSupabaseClient(): Promise<SupabaseClient | null> {
     return cachedClientPromise;
   }
   cachedConfigKey = key;
-  cachedClientPromise = import("@supabase/supabase-js").then(({ createClient }) =>
-    createClient(config.url, config.anonKey, {
+  cachedClientPromise = import("@supabase/supabase-js").then(({ createClient }) => {
+    const memory = new Map<string, string>();
+    return createClient(config.url, config.anonKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        flowType: "pkce",
+        storage: {
+          getItem(key) {
+            if (PKCE_FLOW_STORAGE.test(key)) return memory.get(key) ?? null;
+            try { return memory.get(key) ?? window.localStorage.getItem(key); }
+            catch { return memory.get(key) ?? null; }
+          },
+          setItem(key, value) {
+            if (PKCE_FLOW_STORAGE.test(key)) {
+              memory.set(key, value);
+              return;
+            }
+            try { window.localStorage.setItem(key, value); memory.delete(key); }
+            catch { memory.set(key, value); }
+          },
+          removeItem(key) {
+            memory.delete(key);
+            if (PKCE_FLOW_STORAGE.test(key)) return;
+            try { window.localStorage.removeItem(key); }
+            catch { /* Storage is unavailable. */ }
+          },
+        },
       },
-    }),
-  );
+    });
+  });
   return cachedClientPromise;
 }
 
-function mapMagicLinkError(message: string): string {
+function mapMagicLinkError(message: string, t: TranslateFn): string {
   const lower = message.toLowerCase();
   if (lower.includes("rate limit") || lower.includes("too many")) {
-    return "Bạn vừa yêu cầu liên kết đăng nhập gần đây. Vui lòng chờ ít phút rồi thử lại.";
+    return t("auth.rateLimit");
   }
   if (lower.includes("invalid email") || lower.includes("unable to validate email")) {
-    return "Địa chỉ email không hợp lệ. Vui lòng kiểm tra lại.";
+    return t("auth.invalidEmail");
   }
   if (lower.includes("network") || lower.includes("fetch")) {
-    return "Không thể kết nối tới dịch vụ xác thực. Vui lòng kiểm tra mạng và thử lại.";
+    return t("auth.networkError");
   }
-  return "Không thể gửi liên kết đăng nhập. Vui lòng thử lại sau.";
+  return t("auth.sendFailed");
 }
 
 function extractSessionState(session: Session | null): {
@@ -109,9 +230,24 @@ function extractSessionState(session: Session | null): {
   };
 }
 
-export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
+export function scrubBrowserLocation(): void {
+  if (typeof window === "undefined" || typeof window.history?.replaceState !== "function") {
+    return;
+  }
+  const current = window.location.href;
+  const scrubbed = scrubAuthParams(current);
+  if (scrubbed !== current) {
+    window.history.replaceState(window.history.state, "", scrubbed);
+  }
+}
+
+export function useSupabaseAuth(serverAuthAllowed: boolean | null): SupabaseAuthState {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const configured = isSupabaseAuthConfigured();
-  const enabled = configured && serverAuthAllowed;
+  const enabled = configured && serverAuthAllowed !== false;
 
   const [status, setStatus] = useState<AuthStatus>(() => (enabled ? "loading" : "disabled"));
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -119,11 +255,21 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
   const identity = useRef({ userId: null as string | null, generation: 0 });
   const [identityGeneration, setIdentityGeneration] = useState(0);
   const [signOutNotice, setSignOutNotice] = useState<string | null>(null);
+  const [oauthError, setOAuthError] = useState<OAuthErrorKey | null>(() =>
+    typeof window !== "undefined" ? readOAuthRedirectError(window.location) : null,
+  );
   const authScope = useRef<AbortSignal | null>(null);
 
-  const applySession = useCallback((session: Session | null, status?: AuthStatus) => {
+  const clearOAuthError = useCallback(() => {
+    setOAuthError(null);
+  }, []);
+
+  const applySession = useCallback((session: Session | null, nextStatus?: AuthStatus) => {
     const next = extractSessionState(session);
     const userId = next.user?.id ?? null;
+    if (next.user) {
+      setOAuthError(null);
+    }
     if (identity.current.userId !== userId) {
       identity.current = { userId, generation: identity.current.generation + 1 };
       setIdentityGeneration(identity.current.generation);
@@ -131,7 +277,7 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
     }
     setUser(next.user);
     setAccessToken(next.accessToken);
-    setStatus(status ?? (next.user ? "signed_in" : "signed_out"));
+    setStatus(nextStatus ?? (next.user ? "signed_in" : "signed_out"));
   }, []);
 
   useEffect(() => {
@@ -143,9 +289,13 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
   useEffect(() => {
     if (!enabled) {
       applySession(null, "disabled");
+      scrubBrowserLocation();
       return;
     }
+    if (serverAuthAllowed === null) return;
 
+    const hasCodeCallback = new URLSearchParams(window.location.search).has("code")
+      && readOAuthRedirectError(window.location) === null;
     const scope = new AbortController();
     authScope.current = scope.signal;
     let unsubscribe: (() => void) | null = null;
@@ -167,19 +317,31 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
           updateSession(session);
         });
         unsubscribe = () => listener.subscription.unsubscribe();
-        return client.auth.getSession().then(({ data }) => {
-          if (!receivedAuthEvent) updateSession(data.session);
-        }, () => {
-          if (!receivedAuthEvent) updateSession(null);
-        });
+        return client.auth.getSession().then(
+          ({ data }) => {
+            if (!receivedAuthEvent) updateSession(data.session);
+          },
+          () => {
+            if (!receivedAuthEvent) updateSession(null);
+          },
+        );
       })
-      .catch(() => updateSession(null));
+      .catch(() => {
+        updateSession(null);
+      })
+      .finally(() => {
+        if (scope.signal.aborted) return;
+        if (hasCodeCallback && identity.current.userId === null) {
+          setOAuthError("auth.oauth.callbackFailed");
+        }
+        scrubBrowserLocation();
+      });
 
     return () => {
       scope.abort();
       unsubscribe?.();
     };
-  }, [applySession, enabled]);
+  }, [applySession, enabled, serverAuthAllowed]);
 
   const getAccessToken = useCallback(async (userId: string): Promise<string | null> => {
     if (!enabled) return null;
@@ -194,12 +356,13 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
 
   const sendMagicLink = useCallback(
     async (rawEmail: string): Promise<MagicLinkOutcome> => {
+      clearOAuthError();
       if (!enabled) {
-        return { ok: false, message: "Tính năng đăng nhập hiện chưa được bật trên máy chủ." };
+        return { ok: false, message: tRef.current("auth.notEnabled") };
       }
       const client = await getSupabaseClient();
       if (!client) {
-        return { ok: false, message: "Thiếu cấu hình đăng nhập." };
+        return { ok: false, message: tRef.current("auth.missingConfig") };
       }
       const email = rawEmail.trim();
       const redirectTo =
@@ -213,17 +376,52 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
           },
         });
         if (error) {
-          return { ok: false, message: mapMagicLinkError(error.message) };
+          return { ok: false, message: mapMagicLinkError(error.message, tRef.current) };
         }
         return { ok: true };
       } catch {
         return {
           ok: false,
-          message: "Không thể kết nối tới dịch vụ xác thực. Vui lòng thử lại sau.",
+          message: tRef.current("auth.connectRetry"),
         };
       }
     },
-    [enabled],
+    [enabled, clearOAuthError],
+  );
+
+  const signInWithOAuth = useCallback(
+    async (provider: OAuthProvider): Promise<OAuthOutcome> => {
+      clearOAuthError();
+      if (!enabled) {
+        return { ok: false, message: tRef.current("auth.notEnabled") };
+      }
+      const client = await getSupabaseClient();
+      if (!client) {
+        return { ok: false, message: tRef.current("auth.missingConfig") };
+      }
+      const redirectTo =
+        typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : undefined;
+      const options: { redirectTo?: string; scopes?: string } = {};
+      if (redirectTo) {
+        options.redirectTo = redirectTo;
+      }
+      if (provider === "azure") {
+        options.scopes = "email";
+      }
+      try {
+        const { error } = await client.auth.signInWithOAuth({
+          provider,
+          options,
+        });
+        if (error) {
+          return { ok: false, message: tRef.current("auth.oauth.failed") };
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, message: tRef.current("auth.oauth.failed") };
+      }
+    },
+    [enabled, clearOAuthError],
   );
 
   const signOut = useCallback(async (): Promise<SignOutOutcome> => {
@@ -234,7 +432,7 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
       (identity.current.userId === null && identity.current.generation === started.generation + 1)
     );
     const fail = (): SignOutOutcome => {
-      if (isCurrent()) setSignOutNotice("Chưa thể xác nhận đăng xuất trên thiết bị này. Vui lòng thử lại.");
+      if (isCurrent()) setSignOutNotice(tRef.current("auth.signOutFailed"));
       return { ok: false };
     };
 
@@ -255,9 +453,11 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
       if (data.session && data.session.user.id !== started.userId) return { ok: false };
       if (!isCurrent() || error || data.session) return fail();
       if (identity.current === started) applySession(null);
-      setSignOutNotice(remotelyRevoked
-        ? "Đã đăng xuất trên thiết bị này. Bạn có thể tiếp tục ở chế độ ẩn danh."
-        : "Đã đăng xuất trên thiết bị này. Chưa thể thu hồi phiên trên máy chủ xác thực.");
+      setSignOutNotice(
+        remotelyRevoked
+          ? tRef.current("auth.signOutOk")
+          : tRef.current("auth.signOutLocalOnly"),
+      );
       return { ok: true, remotelyRevoked };
     } catch {
       return fail();
@@ -271,8 +471,11 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
     accessToken,
     identityGeneration,
     signOutNotice,
+    oauthError,
+    clearOAuthError,
     getAccessToken,
     sendMagicLink,
+    signInWithOAuth,
     signOut,
   };
 }

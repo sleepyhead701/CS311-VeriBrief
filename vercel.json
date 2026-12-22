@@ -16,6 +16,20 @@
       "excludeFiles": "{frontend/**,tests/**,data/**,docs/**,supabase/**,.venv/**,.agents/**,.claude/**}"
     }
   },
+  "headers": [
+    {
+      "source": "/((?!api/|api$).*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
+    {
+      "source": "/s/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex" }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

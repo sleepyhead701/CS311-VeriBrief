@@ -12,7 +12,7 @@ from uuid import UUID
 
 from anyio import CancelScope, create_task_group, to_thread
 from anyio.lowlevel import checkpoint_if_cancelled
-from fastapi import Depends, FastAPI, Query, Request, Response
+from fastapi import Depends, FastAPI, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.datastructures import UploadFile
@@ -26,8 +26,9 @@ from starlette.types import Receive, Scope, Send
 import veribrief.services as services
 from veribrief.core.body import BodyLimitError, check_content_length
 from veribrief.core.models import Feedback, Profile, ProfileSnapshot, Source
-from veribrief.services import WorkbenchError, runtime
+from veribrief.services import WorkbenchError, runtime, saved, shares
 from veribrief.services.accounts import (
+    OwnedBriefResult,
     PersonalProfileInput,
     PersonalSourceInput,
     RunPage,
@@ -37,14 +38,17 @@ from veribrief.services.accounts import (
     list_personal_runs,
     list_personal_sources,
     save_personal_source,
+    validate_run_id,
 )
 from veribrief.services.auth import AuthenticatedUser, authenticate
 from veribrief.services.discover import read_profiles
-from veribrief.services.runtime import account_session
+from veribrief.services.dto import ArticleId
+from veribrief.services.runtime import account_session, share_session
 
 _BODY_CAP = 4_000_000
 _FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _SSE_HEADERS = {"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"}
+_SHARE_HEADERS = {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"}
 _ACCOUNT_ERRORS = {
     "internal_error": "Không thể xử lý yêu cầu tài khoản.",
     "invalid_encoding": "Nội dung yêu cầu phải dùng mã hóa UTF-8.",
@@ -66,11 +70,18 @@ def _private_request(request: Request) -> bool:
     return "authorization" in request.headers or "x-llm-api-key" in request.headers
 
 
+def _public_share_request(request: Request) -> bool:
+    path = request.url.path
+    return path == "/api/share" or path.startswith("/api/share/")
+
+
 @app.exception_handler(WorkbenchError)
 async def _workbench_error(request: Request, error: WorkbenchError) -> JSONResponse:
     headers = {}
     if _private_request(request) or request.url.path.startswith("/api/me/"):
         headers["Cache-Control"] = "no-store"
+    if _public_share_request(request):
+        headers.update(_SHARE_HEADERS)
     if error.status == 401:
         headers["WWW-Authenticate"] = "Bearer"
     return _JSONResponse(error.envelope(), status_code=error.status, headers=headers)
@@ -108,6 +119,8 @@ async def _validation_error(request: Request, error: services.ValidationError | 
 @app.exception_handler(HTTPException)
 async def _http_error(request: Request, error: HTTPException) -> JSONResponse:
     code = "not_found" if error.status_code in {404, 405} else "internal_error"
+    if code == "not_found" and _public_share_request(request):
+        return await _workbench_error(request, shares.not_found())
     return await _workbench_error(request, WorkbenchError(code))
 
 
@@ -399,9 +412,67 @@ def get_runs(
 
 
 @app.get("/api/me/runs/{run_id}")
-def get_run(run_id: str, user: _AccountUser) -> services.BriefResult | RunSummary:
+def get_run(run_id: str, user: _AccountUser) -> OwnedBriefResult | RunSummary:
+    validate_run_id(run_id)
     with account_session(user) as repository:
         return get_personal_run(repository, run_id)
+
+
+@app.get("/api/me/saved")
+def get_saved(user: _AccountUser) -> saved.SavedArticles:
+    with account_session(user) as repository:
+        return saved.list_saved(repository)
+
+
+def _saved_article_id(article_id: Annotated[ArticleId, Path()]) -> str:
+    if "\x00" in article_id:
+        raise WorkbenchError("invalid_request", message=_ACCOUNT_ERRORS["invalid_request"])
+    return article_id
+
+
+_SavedArticleId = Annotated[str, Depends(_saved_article_id)]
+
+
+@app.post("/api/me/saved/{article_id}", status_code=201)
+def post_saved(article_id: _SavedArticleId, user: _AccountUser, response: Response) -> saved.SavedArticle:
+    with account_session(user) as repository:
+        article, created = saved.save(repository, article_id)
+    if not created:
+        response.status_code = 200
+    return article
+
+
+@app.delete("/api/me/saved/{article_id}", status_code=204)
+def delete_saved(article_id: _SavedArticleId, user: _AccountUser) -> None:
+    with account_session(user) as repository:
+        saved.unsave(repository, article_id)
+
+
+@app.post("/api/me/runs/{run_id}/share", status_code=201)
+def post_share(run_id: str, user: _AccountUser, response: Response) -> shares.ShareLink:
+    validate_run_id(run_id)
+    with account_session(user) as repository:
+        link, created = shares.create(repository, run_id)
+    if not created:
+        response.status_code = 200
+    return link
+
+
+@app.delete("/api/me/runs/{run_id}/share", status_code=204)
+def delete_share(run_id: str, user: _AccountUser) -> None:
+    validate_run_id(run_id)
+    with account_session(user) as repository:
+        shares.revoke(repository, run_id)
+
+
+@app.get("/api/share/{token}")
+def get_share(token: str, response: Response) -> services.BriefResult:
+    if not shares.TOKEN_RE.fullmatch(token):
+        raise shares.not_found()
+    with share_session() as repository:
+        result = shares.public_result(repository, token)
+    response.headers.update(_SHARE_HEADERS)
+    return result
 
 
 @app.get("/api/cron/refresh")

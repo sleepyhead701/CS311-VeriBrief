@@ -6,6 +6,7 @@ MODELS_EXTRA_MESSAGE = (
     "Sentence Transformers is not installed; sentence_transformer/cross_encoder needs "
     "the 'models' extra (uv sync --extra models)"
 )
+SHARE_NOT_FOUND = "Liên kết chia sẻ không tồn tại hoặc đã bị thu hồi."
 
 
 class InvalidServiceInput(ValueError):
@@ -25,6 +26,8 @@ _ERRORS = {
     "not_found": (404, "The requested resource was not found."),
     "export_unverified": (409, "An unverified run cannot be exported."),
     "source_limit_reached": (409, "Chỉ có thể bật tối đa 10 nguồn tin. Hãy tắt bớt nguồn rồi thử lại."),
+    "saved_limit_reached": (409, "Danh sách Xem sau đã đủ 500 bài. Hãy bỏ lưu bớt rồi thử lại."),
+    "run_not_shareable": (409, "Chỉ có thể chia sẻ bản tin đã hoàn tất và đã kiểm chứng."),
     "internal_error": (500, "The brief could not be generated."),
     "provider_error": (500, "The model provider could not complete the request."),
     "cron_unavailable": (503, "Dịch vụ làm mới kho bài viết chưa được cấu hình."),

@@ -254,7 +254,7 @@ it.each([
     <>
       <DigestItemCard item={item} originType="paste" verifiedRun activeCitation={null} onSelectCitation={noop} />
       <SourcePane sources={[source]} selectedArticleId={source.article_id} onSelectArticle={noop}
-        activeCitation={null} fallbackQuotesByArticle={{}} />
+        activeCitation={null} fallbackQuotesByArticle={new Map()} />
     </>,
   );
   const links = container.querySelectorAll("a");
@@ -270,10 +270,19 @@ it("disables every v2 export button for unverified results", () => {
   render(<ExportToolbar result={{ ...makeResult(), verified: false, export_markdown: "" }} />);
   const buttons = screen.getAllByRole<HTMLButtonElement>("button");
   expect(buttons.map((button) => button.dataset.testid)).toEqual([
-    "export-copy-md", "export-download-md", "export-download-json",
+    "export-copy-md", "export-download-md", "export-download-json", "export-share-btn",
   ]);
   expect(buttons.every((button) => button.disabled)).toBe(true);
   expect(screen.getByTestId("export-copy-md").title).toMatch(/chưa qua kiểm chứng/);
+  const share = screen.getByTestId("export-share-btn");
+  expect(share.title).toBe("Chỉ chia sẻ được bản tin đã kiểm chứng");
+  expect(document.getElementById(share.getAttribute("aria-describedby") ?? "")?.textContent)
+    .toBe("Chỉ chia sẻ được bản tin đã kiểm chứng");
+});
+
+it("hides the share button in the read-only toolbar", () => {
+  render(<ExportToolbar result={makeResult()} hideShare />);
+  expect(screen.queryByTestId("export-share-btn")).toBeNull();
 });
 
 it("passes the server Markdown verbatim to the clipboard API", async () => {

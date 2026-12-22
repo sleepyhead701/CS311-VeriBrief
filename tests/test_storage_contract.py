@@ -221,6 +221,14 @@ def test_pipeline_saves_start_and_terminal_only(terminal, monkeypatch):
         "list_feedback",
         "get_run",
         "list_runs",
+        "saved_articles",
+        "save_article",
+        "unsave_article",
+        "get_share",
+        "list_runs_with_share",
+        "create_share",
+        "delete_share",
+        "shared_payload",
         "adlc_metrics",
     }
     pipeline = Pipeline(repo, PROFILE, OPTIONS, Credentials())

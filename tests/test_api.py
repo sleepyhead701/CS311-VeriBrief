@@ -224,7 +224,8 @@ def test_happy_stream_rejects_missing_initial_verifier(client):
         assert_happy_stream(httpx.Response(200, headers=response.headers, text=body))
 
 
-def test_paste_articles_stream(client):
+def test_paste_articles_stream(client, monkeypatch):
+    install_fakes(monkeypatch)
     payload = brief_payload([{"origin_type": "paste", "articles": [{
         "title": "Eval note", "content": STORY, "published_at": "2026-12-15T07:00:00Z"}]}])
     _, result, _ = assert_happy_stream(client.post("/api/briefs/stream", json=payload))
@@ -349,6 +350,7 @@ def test_disconnect_during_fetch_saves_cancelled_run(client, monkeypatch, tmp_pa
         task = asyncio.create_task(client.app(scope, incoming.get, send))
         try:
             await asyncio.wait_for(wait_for(first_fetch.is_set), 1)
+            assert exits == ["repository closed"]
             if abort == "disconnect":
                 incoming.put_nowait({"type": "http.disconnect"})
             elif abort == "send-failure":
@@ -369,7 +371,7 @@ def test_disconnect_during_fetch_saves_cancelled_run(client, monkeypatch, tmp_pa
     asyncio.run(replay())
     assert time.monotonic() - started < 10
     assert fetches == urls[:1]
-    assert exits == ["fetcher closed", "saved cancelled", "repository closed"]
+    assert exits == ["repository closed", "fetcher closed", "saved cancelled", "repository closed"]
     with closing(sqlite3.connect(tmp_path / "veribrief.sqlite")) as connection:
         assert connection.execute("select status from runs").fetchall() == [("cancelled",)]
     assert [event for event, _ in parse_sse(b"".join(frames).decode())] == ["node_started"]
