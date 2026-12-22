@@ -24,7 +24,7 @@ const shareToken = "q3V9mJ0xR2b8LwT5nY7cK1aZ4sD6fH0e";
 const result = makeResult();
 const card = makeDiscoverCards()[0];
 
-usePageChecks(test, [404]);
+usePageChecks(test, [400, 404]);
 
 async function stubClipboard(page: Page) {
   await page.addInitScript(() => {
@@ -40,8 +40,10 @@ async function stubClipboard(page: Page) {
 
 const copiedTexts = (page: Page) => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
 
-async function mockSignedIn(page: Page, appURL: string, onExchange = () => {}) {
-  await seedPkceVerifier(page);
+async function mockSignedIn(page: Page, appURL: string, {
+  onExchange, rejectExchange = false, hasVerifier = true,
+}: { onExchange?: () => void; rejectExchange?: boolean; hasVerifier?: boolean } = {}) {
+  if (hasVerifier) await seedPkceVerifier(page);
   const account = { id: "21f800cb-bdfa-4a74-a4fa-c0de07653b43", email: "p9@example.invalid", accessToken };
   await page.route("https://wave2.invalid/**", (route) => {
     const request = route.request();
@@ -55,7 +57,10 @@ async function mockSignedIn(page: Page, appURL: string, onExchange = () => {}) {
     if (url.pathname === "/auth/v1/token") {
       expect(url.searchParams.get("grant_type")).toBe("pkce");
       expect(Boolean(request.postDataJSON()?.code_verifier)).toBe(true);
-      onExchange();
+      onExchange?.();
+      if (rejectExchange) {
+        return route.fulfill({ status: 400, json: { error_code: "bad_code_verifier", msg: "Fixture rejection" }, headers });
+      }
       return route.fulfill({ json: pkceSession(account, "phase9-refresh-fixture"), headers });
     }
     if (url.pathname === "/auth/v1/user") {
@@ -77,7 +82,7 @@ function magicLink() {
 for (const provider of ["google", "azure"]) {
   test(`${provider} PKCE callback keeps browser history free of credential parameters`, async ({ page, baseURL }) => {
     let exchanges = 0;
-    await mockSignedIn(page, baseURL!, () => { exchanges++; });
+    await mockSignedIn(page, baseURL!, { onExchange: () => { exchanges++; } });
     await page.route("**/api/me/saved", (route) => route.fulfill({ json: { items: [] } }));
     await page.route("**/api/me/runs?*", (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
     await page.route("https://wave2.invalid/auth/v1/authorize?*", async (route) => {
@@ -97,6 +102,7 @@ for (const provider of ["google", "azure"]) {
     await expectCleanCallback(page);
     await openMobileRail(page);
     await expect(page.getByTestId("rail-account-btn")).toBeVisible();
+    await expect(page.getByTestId("auth-error")).toHaveCount(0);
     expect(new URL(page.url()).hash).toBe("#section");
     expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.endsWith("-code-verifier")))).toEqual([]);
     await page.goBack();
@@ -109,13 +115,38 @@ for (const provider of ["google", "azure"]) {
   });
 }
 
-test("failed callback opens the localized dialog and scrubs only auth parameters", async ({ page, baseURL }) => {
-  await mockSignedIn(page, baseURL!, () => { throw new Error("Unexpected token exchange"); });
+test("provider denial keeps its localized dialog and scrubs only auth parameters", async ({ page, baseURL }) => {
+  await mockSignedIn(page, baseURL!, { onExchange: () => { throw new Error("Unexpected token exchange"); } });
   await page.goto("/?keep=1&error=access_denied&error_description=fixture-description#tab=one");
-  await expect(page.getByTestId("auth-error")).toContainText("Bạn đã hủy");
+  await expect(page.getByRole("alert")).toHaveText("Bạn đã hủy đăng nhập.");
   await expectCleanCallback(page);
   await expect(page).toHaveURL(/\/\?keep=1#tab=one$/);
 });
+
+for (const hasVerifier of [true, false]) {
+  test(`PKCE ${hasVerifier ? "rejection" : "without a verifier"} opens one retryable sign-in alert`, async ({ page, baseURL }) => {
+    let exchanges = 0;
+    await mockSignedIn(page, baseURL!, { onExchange: () => { exchanges++; }, rejectExchange: true, hasVerifier });
+    if (!hasVerifier) await page.addInitScript(() => localStorage.setItem("veribrief-lang", "en"));
+
+    await page.goto(`${magicLink()}&keep=1#tab=one`);
+    const dialog = page.getByTestId("auth-modal");
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText(hasVerifier
+      ? "Không thể hoàn tất đăng nhập. Vui lòng thử lại."
+      : "open it in the same browser that requested it");
+    await expect(dialog.getByTestId("auth-oauth-google")).toBeEnabled();
+    await expect(dialog.getByTestId("auth-oauth-azure")).toBeEnabled();
+    await expect(dialog.getByTestId("auth-submit-btn")).toBeEnabled();
+    await expectCleanCallback(page);
+    await expect(page).toHaveURL(/\/\?keep=1#tab=one$/);
+    expect(exchanges).toBe(hasVerifier ? 1 : 0);
+
+    await dialog.getByTestId("auth-close-btn").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+}
 
 test("source validation follows the selected UI language", async ({ page }) => {
   await mockHealth(page);
@@ -210,6 +241,10 @@ for (const theme of ["light", "dark"] as const) {
         links.map((link) => link.getAttribute("rel")));
       expect(rels.every((rel) => rel?.includes("noopener") && rel.includes("noreferrer"))).toBe(true);
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+      const home = page.getByTestId("shared-home-btn");
+      await expect(home).toHaveAccessibleName("Về trang chủ VeriBrief");
+      await language.click();
+      await expect(home).toHaveAccessibleName("Back to VeriBrief");
     });
   });
 }

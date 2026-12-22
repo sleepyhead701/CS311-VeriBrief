@@ -224,6 +224,8 @@ export const vi = {
   "auth.oauth.divider": "hoặc",
   "auth.oauth.cancelled": "Bạn đã hủy đăng nhập.",
   "auth.oauth.failed": "Không thể hoàn tất đăng nhập. Vui lòng thử lại.",
+  "auth.oauth.callbackFailed":
+    "Không thể hoàn tất đăng nhập. Vui lòng thử lại. Nếu đăng nhập qua email, hãy mở liên kết trong cùng trình duyệt bạn đã dùng để yêu cầu.",
   "auth.modalTitleSignedIn": "Tài khoản VeriBrief",
   "auth.modalTitleSignedOut": "Đăng nhập VeriBrief",
   "auth.modalDescSignedIn":
@@ -240,7 +242,7 @@ export const vi = {
   "auth.signOut": "Đăng xuất",
   "auth.sentTitle": "Đã gửi liên kết đăng nhập",
   "auth.sentBody":
-    "Kiểm tra hộp thư {email} (kể cả thư mục Spam) và mở liên kết để hoàn tất đăng nhập.",
+    "Kiểm tra hộp thư {email} (kể cả thư mục Spam). Để hoàn tất đăng nhập, hãy mở liên kết trong cùng trình duyệt bạn đã dùng để yêu cầu.",
   "auth.guestInfoNote":
     "Đăng nhập giúp lưu hồ sơ quan tâm, mục Xem sau, nguồn theo dõi cá nhân và lịch sử phiên tổng hợp. Bạn vẫn có thể đóng hộp thoại này để dùng VeriBrief ở chế độ ẩn danh.",
   "auth.emailLabel": "Địa chỉ email",

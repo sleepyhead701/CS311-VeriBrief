@@ -226,6 +226,8 @@ export const en: Record<keyof typeof vi, string> = {
   "auth.oauth.divider": "or",
   "auth.oauth.cancelled": "Sign-in was cancelled.",
   "auth.oauth.failed": "Could not complete sign-in. Please try again.",
+  "auth.oauth.callbackFailed":
+    "Could not complete sign-in. Please try again. If you used an email link, open it in the same browser that requested it.",
   "auth.modalTitleSignedIn": "VeriBrief Account",
   "auth.modalTitleSignedOut": "Sign in to VeriBrief",
   "auth.modalDescSignedIn":
@@ -242,7 +244,7 @@ export const en: Record<keyof typeof vi, string> = {
   "auth.signOut": "Sign out",
   "auth.sentTitle": "Sign-in link sent",
   "auth.sentBody":
-    "Check your inbox at {email} (including Spam) and open the link to finish signing in.",
+    "Check your inbox at {email} (including Spam). Open the link in the same browser that requested it to finish signing in.",
   "auth.guestInfoNote":
     "Sign in to sync profiles, Saved articles, personal sources, and brief history across devices. You can also close this dialog to continue anonymously.",
   "auth.emailLabel": "Email address",

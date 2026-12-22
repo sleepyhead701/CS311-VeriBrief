@@ -1113,6 +1113,7 @@ for (const theme of ["light", "dark"] as const) {
       const otpRequest = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/auth/v1/otp");
       await page.getByTestId("auth-submit-btn").click();
       await expect(page.getByTestId("auth-sent-notice")).toBeVisible();
+      await expect(page.getByTestId("auth-sent-notice")).toContainText("trong cùng trình duyệt");
       await expectNoHorizontalOverflow(page);
       const callback = new URL(new URL((await otpRequest).url()).searchParams.get("redirect_to") ?? "");
       callback.searchParams.set("code", "fixture-magic-link-code");

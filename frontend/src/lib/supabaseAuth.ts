@@ -11,7 +11,7 @@ export interface AuthUser {
 export type AuthStatus = "disabled" | "loading" | "signed_out" | "signed_in";
 
 export type OAuthProvider = "google" | "azure";
-export type OAuthErrorKey = "auth.oauth.cancelled" | "auth.oauth.failed";
+export type OAuthErrorKey = "auth.oauth.cancelled" | "auth.oauth.failed" | "auth.oauth.callbackFailed";
 
 export type MagicLinkOutcome = { ok: true } | { ok: false; message: string };
 export type OAuthOutcome = { ok: true } | { ok: false; message: string };
@@ -294,6 +294,8 @@ export function useSupabaseAuth(serverAuthAllowed: boolean | null): SupabaseAuth
     }
     if (serverAuthAllowed === null) return;
 
+    const hasCodeCallback = new URLSearchParams(window.location.search).has("code")
+      && readOAuthRedirectError(window.location) === null;
     const scope = new AbortController();
     authScope.current = scope.signal;
     let unsubscribe: (() => void) | null = null;
@@ -318,17 +320,21 @@ export function useSupabaseAuth(serverAuthAllowed: boolean | null): SupabaseAuth
         return client.auth.getSession().then(
           ({ data }) => {
             if (!receivedAuthEvent) updateSession(data.session);
-            if (!scope.signal.aborted) scrubBrowserLocation();
           },
           () => {
             if (!receivedAuthEvent) updateSession(null);
-            if (!scope.signal.aborted) scrubBrowserLocation();
           },
         );
       })
       .catch(() => {
         updateSession(null);
-        if (!scope.signal.aborted) scrubBrowserLocation();
+      })
+      .finally(() => {
+        if (scope.signal.aborted) return;
+        if (hasCodeCallback && identity.current.userId === null) {
+          setOAuthError("auth.oauth.callbackFailed");
+        }
+        scrubBrowserLocation();
       });
 
     return () => {

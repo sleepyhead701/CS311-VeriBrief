@@ -100,7 +100,7 @@ export function SharedBriefView({ token }: SharedBriefViewProps) {
             >
               {lang === "vi" ? t("lang.vi") : t("lang.en")}
             </button>
-            <a href="/" className="btn btn-sm" data-testid="shared-home-btn">
+            <a href="/" className="btn btn-sm" data-testid="shared-home-btn" aria-label={t("share.publicBackHome")}>
               <ArrowLeft size={14} aria-hidden="true" />
               <span>{t("share.publicBackHome")}</span>
             </a>
