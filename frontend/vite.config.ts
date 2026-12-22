@@ -3,9 +3,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { configDefaults } from "vitest/config";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
-  envDir: process.env.VERIBRIEF_OFFLINE_TEST === "1" ? false : undefined,
+  envDir: process.env.VERIBRIEF_OFFLINE_TEST === "1" || mode === "test" ? false : "..",
   server: {
     proxy: {
       "/api": {
@@ -20,4 +20,4 @@ export default defineConfig({
     environment: "jsdom",
     exclude: [...configDefaults.exclude, "tests/e2e/**"],
   },
-});
+}));
