@@ -224,7 +224,8 @@ def test_happy_stream_rejects_missing_initial_verifier(client):
         assert_happy_stream(httpx.Response(200, headers=response.headers, text=body))
 
 
-def test_paste_articles_stream(client):
+def test_paste_articles_stream(client, monkeypatch):
+    install_fakes(monkeypatch)
     payload = brief_payload([{"origin_type": "paste", "articles": [{
         "title": "Eval note", "content": STORY, "published_at": "2026-12-15T07:00:00Z"}]}])
     _, result, _ = assert_happy_stream(client.post("/api/briefs/stream", json=payload))
