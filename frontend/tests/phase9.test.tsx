@@ -19,6 +19,7 @@ import { shareArticle, shareBrief } from "../src/lib/share.ts";
 import { readOAuthRedirectError, scrubAuthParams, useSupabaseAuth } from "../src/lib/supabaseAuth.ts";
 import { useAccountSync } from "../src/lib/useAccountSync.ts";
 import { useSavedArticles } from "../src/lib/useSavedArticles.ts";
+import { renderLocalWorkspace } from "./appTestHelpers.tsx";
 import { health, makeDiscoverCards, makeDiscoverResponse, makeResult, sampleCorpusStats } from "./fixtures.ts";
 
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
@@ -357,7 +358,7 @@ it("routes /s/<token> to the shared view and other /s/ paths to the app", async 
   expect(screen.queryByTestId("left-rail")).toBeNull();
   unmount();
   window.history.replaceState(null, "", "/s/short");
-  render(<App />);
+  await renderLocalWorkspace();
   expect(await screen.findByTestId("left-rail")).toBeTruthy();
 });
 
