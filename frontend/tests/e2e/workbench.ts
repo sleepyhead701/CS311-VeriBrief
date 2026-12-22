@@ -129,6 +129,7 @@ export function usePageChecks(
 export async function openMobileRail(page: Page) {
   const menu = page.getByTestId("mobile-menu-btn");
   const shell = page.getByTestId("app-shell");
+  await expect(shell).toBeVisible();
   if (await menu.isVisible() && !(await shell.getAttribute("class"))?.includes("mobile-rail-open")) {
     await menu.click();
   }
