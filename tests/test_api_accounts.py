@@ -269,3 +269,23 @@ def test_migration_enforces_account_owner_scope_and_feedback_run_ownership():
     policy = sql.split("create policy feedback_owner_all", 1)[1].split(";", 1)[0]
     assert "for all to authenticated" in policy
     assert policy.count("where r.run_id = feedback.run_id and r.owner_id = (select auth.uid())") == 2
+
+
+def test_grant_authenticated_migration_covers_all_init_tables():
+    migration = Path(__file__).resolve().parents[1] / "supabase" / "migrations" / "0005_grant_authenticated.sql"
+    sql = " ".join(migration.read_text(encoding="utf-8").lower().split())
+    assert "grant usage on schema public to authenticated" in sql
+    assert "grant select, insert, update, delete on table" in sql
+    for table in (
+        "profiles",
+        "sources",
+        "articles",
+        "runs",
+        "feedback",
+        "crawl_cache",
+        "collections",
+        "collection_articles",
+    ):
+        assert f"public.{table}" in sql
+    assert "truncate" not in sql
+    assert "to anon" not in sql
