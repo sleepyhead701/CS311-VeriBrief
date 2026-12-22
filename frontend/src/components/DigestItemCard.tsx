@@ -8,6 +8,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import type { ClaimView, DigestItemView, Evidence, OriginType } from "../api/types.ts";
 import { useI18n } from "../lib/i18n.ts";
 import { ORIGIN_LABEL_KEYS, formatDateTime } from "../lib/messages.ts";
@@ -107,6 +108,30 @@ export function DigestItemCard({
   const matchedClusters = (item.matched_clusters ?? []).filter(
     (cluster) => cluster.trim().length > 0,
   );
+
+  const selectEvidence = (claim: ClaimView, verdict: ActiveCitation["verdict"], evidence: Evidence) =>
+    onSelectCitation({
+      articleId: evidence.article_id,
+      sentenceId: evidence.sentence_id,
+      claimId: claim.id,
+      verdict,
+      quote: evidence.quote,
+    });
+
+  const renderClaimText = (
+    claim: ClaimView, verdict: ActiveCitation["verdict"], className: string, text: ReactNode,
+  ) => {
+    const [firstEvidence] = claim.evidence;
+    return selectEvidenceFromClaim && firstEvidence ? (
+      <button
+        type="button"
+        className={`${className} claim-citation-trigger`}
+        onClick={() => selectEvidence(claim, verdict, firstEvidence)}
+      >
+        {text}
+      </button>
+    ) : <p className={className}>{text}</p>;
+  };
 
   return (
     <article className="glass-surface article-card" data-testid={`digest-item-${item.id}`}>
@@ -225,15 +250,6 @@ export function DigestItemCard({
             const verdictKind: "supported" | "contradicted" =
               claim.verdict === "contradicted" ? "contradicted" : "supported";
             const isClaimActive = activeCitation?.claimId === claim.id;
-            const [firstEvidence] = claim.evidence;
-            const selectEvidence = (evidence: Evidence) => onSelectCitation({
-              articleId: evidence.article_id,
-              sentenceId: evidence.sentence_id,
-              claimId: claim.id,
-              verdict: verdictKind,
-              quote: evidence.quote,
-            });
-            const claimText = <SafeHighlight text={claim.text} keywords={item.matched_keywords} />;
 
             return (
               <div
@@ -241,16 +257,8 @@ export function DigestItemCard({
                 data-testid={`claim-${claim.id}`}
                 className={`claim-item${isClaimActive ? " active-claim" : ""}`}
               >
-                {selectEvidenceFromClaim && firstEvidence ? (
-                  <button
-                    type="button"
-                    className="claim-text claim-citation-trigger"
-                    onClick={() => selectEvidence(firstEvidence)}
-                  >
-                    {claimText}
-                  </button>
-                ) : (
-                  <p className="claim-text">{claimText}</p>
+                {renderClaimText(claim, verdictKind, "claim-text",
+                  <SafeHighlight text={claim.text} keywords={item.matched_keywords} />,
                 )}
 
                 <div className="claim-foot">
@@ -282,7 +290,7 @@ export function DigestItemCard({
                             evidence={ev}
                             kind={verdictKind}
                             active={isActive}
-                            onClick={() => selectEvidence(ev)}
+                            onClick={() => selectEvidence(claim, verdictKind, ev)}
                           />
                         );
                       })}
@@ -319,7 +327,9 @@ export function DigestItemCard({
                   data-testid={`claim-${claim.id}`}
                   className="contra-item"
                 >
-                  <p className="contra-draft">{t("workbench.blockedDraftPrefix", { text: claim.text })}</p>
+                  {renderClaimText(claim, "contradicted", "contra-draft",
+                    t("workbench.blockedDraftPrefix", { text: claim.text }),
+                  )}
                   {claim.reason && <p className="contra-reason">{claim.reason}</p>}
 
                   {claim.evidence.map((ev) => {
@@ -343,15 +353,7 @@ export function DigestItemCard({
                             evidence={ev}
                             kind="contradicted"
                             active={isActive}
-                            onClick={() =>
-                              onSelectCitation({
-                                articleId: ev.article_id,
-                                sentenceId: ev.sentence_id,
-                                claimId: claim.id,
-                                verdict: "contradicted",
-                                quote: ev.quote,
-                              })
-                            }
+                            onClick={() => selectEvidence(claim, "contradicted", ev)}
                           />
                         </div>
                       </div>

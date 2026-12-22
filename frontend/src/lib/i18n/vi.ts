@@ -247,7 +247,7 @@ export const vi = {
   "auth.sentBody":
     "Kiểm tra hộp thư {email} (kể cả thư mục Spam). Để hoàn tất đăng nhập, hãy mở liên kết trong cùng trình duyệt bạn đã dùng để yêu cầu.",
   "auth.guestInfoNote":
-    "Đăng nhập giúp lưu hồ sơ quan tâm, mục Xem sau, nguồn theo dõi cá nhân và lịch sử phiên tổng hợp. Bạn vẫn có thể đóng hộp thoại này để dùng VeriBrief ở chế độ ẩn danh.",
+    "Bạn có thể xem minh họa công khai. Hãy đăng nhập để vào Workspace và đồng bộ hồ sơ, mục Xem sau, nguồn theo dõi và lịch sử. Chế độ Local dùng được khi hệ thống chưa cấu hình tài khoản.",
   "auth.emailLabel": "Địa chỉ email",
   "auth.emailInvalid": "Vui lòng nhập địa chỉ email hợp lệ.",
   "auth.magicLinkFooterNote": "Chỉ dùng liên kết xác thực qua email",
@@ -267,7 +267,7 @@ export const vi = {
   "auth.missingConfig": "Thiếu cấu hình đăng nhập.",
   "auth.connectRetry": "Không thể kết nối tới dịch vụ xác thực. Vui lòng thử lại sau.",
   "auth.signOutFailed": "Chưa thể xác nhận đăng xuất trên thiết bị này. Vui lòng thử lại.",
-  "auth.signOutOk": "Đã đăng xuất trên thiết bị này. Bạn có thể tiếp tục ở chế độ ẩn danh.",
+  "auth.signOutOk": "Đã đăng xuất trên thiết bị này. Bạn có thể xem minh họa công khai. Hãy đăng nhập để quay lại Workspace.",
   "auth.signOutLocalOnly":
     "Đã đăng xuất trên thiết bị này. Chưa thể thu hồi phiên trên máy chủ xác thực.",
 

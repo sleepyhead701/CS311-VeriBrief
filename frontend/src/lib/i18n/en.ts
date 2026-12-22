@@ -249,7 +249,7 @@ export const en: Record<keyof typeof vi, string> = {
   "auth.sentBody":
     "Check your inbox at {email} (including Spam). Open the link in the same browser that requested it to finish signing in.",
   "auth.guestInfoNote":
-    "Sign in to sync profiles, Saved articles, personal sources, and brief history across devices. You can also close this dialog to continue anonymously.",
+    "The sample is public. Sign in to use the workspace and sync your profiles, Saved articles, sources, and brief history. Local mode is available where accounts are not configured.",
   "auth.emailLabel": "Email address",
   "auth.emailInvalid": "Please enter a valid email address.",
   "auth.magicLinkFooterNote": "One-time sign-in link via email",
@@ -269,7 +269,7 @@ export const en: Record<keyof typeof vi, string> = {
   "auth.missingConfig": "Missing authentication configuration.",
   "auth.connectRetry": "Could not reach the authentication service. Please try again later.",
   "auth.signOutFailed": "Could not confirm sign-out on this device. Please try again.",
-  "auth.signOutOk": "Signed out on this device. You can continue in anonymous mode.",
+  "auth.signOutOk": "Signed out on this device. You can explore the public sample. Sign in to return to the workspace.",
   "auth.signOutLocalOnly":
     "Signed out on this device. Could not revoke the session on the auth server.",
 

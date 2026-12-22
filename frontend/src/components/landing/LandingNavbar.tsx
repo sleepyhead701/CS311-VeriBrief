@@ -29,7 +29,7 @@ interface LandingNavbarProps {
   onEnterLocalWorkspace: () => void;
 }
 
-const MOBILE_QUERY = "(max-width: 900px)";
+const MOBILE_QUERY = "(max-width: 1120px)";
 
 export function LandingNavbar({
   authEnabled,
@@ -128,7 +128,7 @@ export function LandingNavbar({
       <div className="landing-header-inner">
         <a
           href="#overview"
-          className="landing-brand"
+          className={authEnabled ? "landing-brand" : "landing-brand landing-brand-local"}
           data-testid="landing-brand"
           aria-label={t("landing.brandHomeAria")}
         >

@@ -139,7 +139,7 @@ function MainApp() {
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
   const [activeView, setActiveView] = useState<ActiveView>("discover");
   const [localWorkspace, setLocalWorkspace] = useState(false);
-  const [isDevOpen, setIsDevOpen] = useState(false);
+  const [devIdentity, setDevIdentity] = useState<number | null>(null);
   const [landingAuthModal, setLandingAuthModal] = useState<{ open: boolean; mode: AuthModalMode }>({
     open: false,
     mode: "signin",
@@ -153,6 +153,13 @@ function MainApp() {
   const isSignedIn = auth.status === "signed_in" && auth.user !== null;
   const isLoadingGate = healthState.kind === "loading" || auth.status === "loading";
   const showWorkspace = !isLoadingGate && (isSignedIn || (!auth.enabled && localWorkspace));
+  const isDevOpen = devIdentity === auth.identityGeneration;
+  const setIsDevOpen = useCallback<Dispatch<SetStateAction<boolean>>>((next) => {
+    setDevIdentity((previous) => {
+      const open = typeof next === "function" ? next(previous === auth.identityGeneration) : next;
+      return open ? auth.identityGeneration : null;
+    });
+  }, [auth.identityGeneration]);
   const devModeActive = showWorkspace && health?.dev_mode === true && isDevOpen;
 
   const resolvedTheme = resolveTheme(themePreference, systemTheme);
@@ -222,7 +229,7 @@ function MainApp() {
     if (prevShowWorkspaceRef.current && !showWorkspace) {
       setActiveView("discover");
       setLocalWorkspace(false);
-      setIsDevOpen(false);
+      setDevIdentity(null);
     }
     prevShowWorkspaceRef.current = showWorkspace;
   }, [showWorkspace]);
@@ -279,6 +286,7 @@ function MainApp() {
       {auth.enabled && (
         <AuthModal
           open={landingAuthModal.open}
+          className="landing-auth-dialog"
           mode={landingAuthModal.mode}
           onModeChange={(nextMode) =>
             setLandingAuthModal((prev) => ({ ...prev, mode: nextMode }))

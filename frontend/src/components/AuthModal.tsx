@@ -14,6 +14,7 @@ export type AuthModalMode = "signin" | "signup";
 
 interface AuthModalProps {
   open: boolean;
+  className?: string;
   mode?: AuthModalMode;
   onModeChange?: (mode: AuthModalMode) => void;
   user: AuthUser | null;
@@ -54,6 +55,7 @@ function MicrosoftGlyph() {
 
 export function AuthModal({
   open,
+  className,
   mode = "signin",
   onModeChange,
   user,
@@ -251,7 +253,7 @@ export function AuthModal({
   return (
     <dialog
       ref={dialogRef}
-      className="modal-dialog"
+      className={className ? `modal-dialog ${className}` : "modal-dialog"}
       aria-modal="true"
       aria-labelledby="auth-modal-title"
       data-testid="auth-modal"
