@@ -27,6 +27,7 @@ interface DigestItemCardProps {
   item: DigestItemView;
   originType: OriginType;
   verifiedRun: boolean;
+  selectEvidenceFromClaim?: boolean;
   activeCitation: ActiveCitation | null;
   onSelectCitation: (citation: Omit<ActiveCitation, "nonce">) => void;
 }
@@ -84,6 +85,7 @@ export function DigestItemCard({
   item,
   originType,
   verifiedRun,
+  selectEvidenceFromClaim,
   activeCitation,
   onSelectCitation,
 }: DigestItemCardProps) {
@@ -223,6 +225,15 @@ export function DigestItemCard({
             const verdictKind: "supported" | "contradicted" =
               claim.verdict === "contradicted" ? "contradicted" : "supported";
             const isClaimActive = activeCitation?.claimId === claim.id;
+            const [firstEvidence] = claim.evidence;
+            const selectEvidence = (evidence: Evidence) => onSelectCitation({
+              articleId: evidence.article_id,
+              sentenceId: evidence.sentence_id,
+              claimId: claim.id,
+              verdict: verdictKind,
+              quote: evidence.quote,
+            });
+            const claimText = <SafeHighlight text={claim.text} keywords={item.matched_keywords} />;
 
             return (
               <div
@@ -230,9 +241,17 @@ export function DigestItemCard({
                 data-testid={`claim-${claim.id}`}
                 className={`claim-item${isClaimActive ? " active-claim" : ""}`}
               >
-                <p className="claim-text">
-                  <SafeHighlight text={claim.text} keywords={item.matched_keywords} />
-                </p>
+                {selectEvidenceFromClaim && firstEvidence ? (
+                  <button
+                    type="button"
+                    className="claim-text claim-citation-trigger"
+                    onClick={() => selectEvidence(firstEvidence)}
+                  >
+                    {claimText}
+                  </button>
+                ) : (
+                  <p className="claim-text">{claimText}</p>
+                )}
 
                 <div className="claim-foot">
                   {claim.published && claim.verdict === "supported" ? (
@@ -263,15 +282,7 @@ export function DigestItemCard({
                             evidence={ev}
                             kind={verdictKind}
                             active={isActive}
-                            onClick={() =>
-                              onSelectCitation({
-                                articleId: ev.article_id,
-                                sentenceId: ev.sentence_id,
-                                claimId: claim.id,
-                                verdict: verdictKind,
-                                quote: ev.quote,
-                              })
-                            }
+                            onClick={() => selectEvidence(ev)}
                           />
                         );
                       })}

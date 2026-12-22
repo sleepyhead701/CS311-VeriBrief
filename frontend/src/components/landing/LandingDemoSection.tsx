@@ -34,6 +34,7 @@ export function LandingDemoSection({ onNotify }: LandingDemoSectionProps) {
           key={sampleResult.run_id}
           result={sampleResult}
           readOnly
+          selectEvidenceFromClaim
           onNotify={onNotify}
         />
       </div>

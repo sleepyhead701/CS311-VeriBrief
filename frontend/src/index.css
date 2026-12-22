@@ -1873,6 +1873,14 @@ html[data-mode="dev"] .theme-switcher {
   overflow-wrap: anywhere;
 }
 
+.claim-citation-trigger {
+  min-height: 44px;
+  text-align: start;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .claim-foot {
   display: flex;
   flex-wrap: wrap;
