@@ -230,10 +230,13 @@ export const en: Record<keyof typeof vi, string> = {
     "Could not complete sign-in. Please try again. If you used an email link, open it in the same browser that requested it.",
   "auth.modalTitleSignedIn": "VeriBrief Account",
   "auth.modalTitleSignedOut": "Sign in to VeriBrief",
+  "auth.modalTitleSignUp": "Create a VeriBrief account",
   "auth.modalDescSignedIn":
     "Your interest profiles, followed sources, and run history are synced to your account.",
   "auth.modalDescSignedOut":
     "Continue with Google, Microsoft, or a one-time email link — no password required.",
+  "auth.modalDescSignUp":
+    "Create a free account with Google, Microsoft, or a one-time email link to save profiles and verified briefs.",
   "auth.closeAria": "Close account dialog",
   "auth.signedInBadge": "Signed in",
   "auth.verifiedAccountFallback": "Verified account",
@@ -253,6 +256,11 @@ export const en: Record<keyof typeof vi, string> = {
   "auth.sending": "Sending…",
   "auth.resendLink": "Resend link",
   "auth.sendLink": "Send sign-in link",
+  "auth.sendSignUpLink": "Sign up with email link",
+  "auth.switchToSignUpPrompt": "Don't have an account?",
+  "auth.switchToSignUpAction": "Sign up",
+  "auth.switchToSignInPrompt": "Already have an account?",
+  "auth.switchToSignInAction": "Sign in",
   "auth.rateLimit": "You recently requested a sign-in link. Please wait a few minutes and try again.",
   "auth.invalidEmail": "Invalid email address. Please check and try again.",
   "auth.networkError": "Could not reach the authentication service. Check your connection and retry.",
@@ -731,4 +739,100 @@ export const en: Record<keyof typeof vi, string> = {
   "share.publicErrorDesc": "Could not load the shared brief from the server right now.",
   "share.publicLoadingAria": "Loading shared brief",
   "share.publicViewAria": "Read-only shared brief",
+  "share.publicCtaLead": "Create your own verified brief",
+  "share.publicCtaAction": "Try VeriBrief",
+
+  // Landing page (Phase 10)
+  "landing.skipToMain": "Skip to main content",
+  "landing.navAria": "Landing page navigation",
+  "landing.brandHomeAria": "VeriBrief — Back to top",
+  "landing.navOverview": "Overview",
+  "landing.navFeatures": "Features",
+  "landing.navVerification": "Verification",
+  "landing.navSources": "Sources",
+  "landing.navSignIn": "Sign in",
+  "landing.navSignUp": "Sign up",
+  "landing.enterLocal": "Enter Workspace (Local)",
+  "landing.mobileMenuOpenAria": "Open navigation menu",
+  "landing.mobileMenuCloseAria": "Close navigation menu",
+  "landing.mobileMenuAria": "Landing navigation menu",
+  "landing.localModeNote":
+    "Accounts are not configured in this environment — enter the Local workspace directly.",
+  "landing.heroEyebrow": "Evidence-first technology briefs",
+  "landing.heroTitle": "Personalized tech briefs where every claim links to its verbatim source sentence.",
+  "landing.heroSubtitle":
+    "VeriBrief curates engineering updates from sources you choose and publishes only claims verified against exact 0-based source sentences.",
+  "landing.heroSignUpCta": "Sign up free",
+  "landing.heroDemoCta": "View interactive sample",
+  "landing.highlightsAria": "Four VeriBrief highlights",
+  "landing.highlight1Title": "Curated sources per profile",
+  "landing.highlight1Desc":
+    "Follow RSS feeds, GitHub Releases, and arXiv categories filtered by your interest profile and excluded topics.",
+  "landing.highlight2Title": "Sentence-level 0-based citations",
+  "landing.highlight2Desc":
+    "The Evidence Gate publishes only supported claims validated against exact 0-based sentence indices.",
+  "landing.highlight3Title": "Bilingual EN–VI briefs",
+  "landing.highlight3Desc":
+    "Read briefs and inspect source quotes in English or Vietnamese, switching interface language instantly.",
+  "landing.highlight4Title": "Save, export & share",
+  "landing.highlight4Desc":
+    "Bookmark articles for later, export verified Markdown or JSON, or create revocable read-only share links.",
+  "landing.demoBadge": "Illustrative sample",
+  "landing.demoTitle": "Try the side-by-side evidence workbench",
+  "landing.demoHint":
+    "Click any claim citation to highlight and jump to its verbatim sentence in the source pane.",
+  "landing.verifyEyebrow": "Verification workflow",
+  "landing.verifyTitle": "Three verification stages before a single claim is published",
+  "landing.verifySubtitle":
+    "Every draft passes through a LangGraph pipeline and is withheld if its citation does not match the source text verbatim.",
+  "landing.step1Title": "Choose sources & topics",
+  "landing.step1Desc":
+    "Select RSS feeds, GitHub releases, arXiv papers, or pasted/uploaded notes filtered by interests, exclusions, and time window.",
+  "landing.step2Title": "LangGraph drafts & extracts claims",
+  "landing.step2Desc":
+    "Hybrid BM25 + LSA retrieval deduplicates, ranks, drafts summaries, and decomposes them into atomic claims with source pointers.",
+  "landing.step3Title": "Verifier checks every source sentence",
+  "landing.step3Desc":
+    "Validates each claim against the indexed sentence; only supported claims pass the Evidence Gate while contradictions stay quarantined.",
+  "landing.commitmentsTitle": "Engineering transparency commitments",
+  "landing.commit1Title": "Strict Evidence Gate",
+  "landing.commit1Desc":
+    "Pre-verification writer drafts are never published or exported; unsupported statements are blocked automatically.",
+  "landing.commit2Title": "BYOK key stays in browser RAM",
+  "landing.commit2Desc":
+    "Bring-your-own API keys live strictly in React memory for the active tab — never persisted to localStorage, cookies, or logs.",
+  "landing.commit3Title": "SSRF guard on every crawl",
+  "landing.commit3Desc":
+    "SafeFetcher enforces public-IP checks across redirect hops and respects robots.txt on web page crawls.",
+  "landing.commit4Title": "Local mode needs zero API keys",
+  "landing.commit4Desc":
+    "Run the complete retrieval and sentence-consistency verification workflow locally with zero paid LLM keys.",
+  "landing.sourcesEyebrow": "Topics & Sources",
+  "landing.sourcesTitle": "Track the engineering signals that matter to you",
+  "landing.sourcesSubtitle":
+    "Combine structured topic filters with curated public engineering feeds and direct document verification.",
+  "landing.topicsHeading": "Featured topics",
+  "landing.sourceGroupsHeading": "Supported source groups",
+  "landing.sourceGroup1Title": "Tech RSS & Atom feeds",
+  "landing.sourceGroup1Meta": "Hugging Face · Cloudflare · Python Insider",
+  "landing.sourceGroup1Desc":
+    "Ingest engineering deep dives and official blog posts from trusted teams with automatic deduplication.",
+  "landing.sourceGroup2Title": "GitHub Releases",
+  "landing.sourceGroup2Meta": "Changelogs & version release notes",
+  "landing.sourceGroup2Desc":
+    "Monitor major releases across core frameworks and libraries with citations anchored to release notes.",
+  "landing.sourceGroup3Title": "arXiv Categories",
+  "landing.sourceGroup3Meta": "cs.CL · cs.AI · cs.SE · cs.CR",
+  "landing.sourceGroup3Desc":
+    "Summarize and verify new research preprints directly against their verbatim academic abstracts.",
+  "landing.sourceGroup4Title": "Pasted & Uploaded Text",
+  "landing.sourceGroup4Meta": ".txt · .md · engineering notes",
+  "landing.sourceGroup4Desc":
+    "Verify internal notes, excerpts, or uploaded Markdown documents without requiring a public URL.",
+  "landing.bottomCtaTitle": "Ready for tech briefs backed by exact source sentences?",
+  "landing.bottomCtaSubtitle":
+    "Set up your interest profile and inspect every claim side-by-side against its verbatim source.",
+  "landing.footerTagline": "Evidence-first personalized technology briefs verified sentence by sentence.",
+  "landing.footerProject": "CS311 Project",
+  "landing.footerAria": "VeriBrief footer",
 };
