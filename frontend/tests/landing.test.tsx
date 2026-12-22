@@ -39,6 +39,7 @@ function installViewportMatchMedia(mobile: boolean, initialDark = false) {
         if (query === "(prefers-color-scheme: dark)") return dark;
         if (query === "(max-width: 900px)") return mobile;
         if (query === "(max-width: 1023px)") return mobile;
+        if (query === "(max-width: 1120px)") return mobile;
         return false;
       },
       media: query,
@@ -104,11 +105,13 @@ describe("P10 Auth Gate & AppSplash", () => {
   });
 
   it("shows AppSplash while auth session is loading and then shows Landing with zero feed/account fetches for guests", async () => {
+    installViewportMatchMedia(false);
     mockSupabaseEnv("https://p10-auth-loading.invalid");
     const pendingSession = defer<{ data: { session: null } }>();
+    const getSession = vi.fn(() => pendingSession.promise);
     createClient.mockReturnValue({
       auth: {
-        getSession: vi.fn(() => pendingSession.promise),
+        getSession,
         onAuthStateChange: vi.fn().mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } }),
       },
     });
@@ -120,10 +123,12 @@ describe("P10 Auth Gate & AppSplash", () => {
 
     render(<App />);
     expect(screen.getByTestId("app-splash")).toBeTruthy();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/health", expect.anything()));
+    await waitFor(() => expect(getSession).toHaveBeenCalled());
     // Still splash while getSession is pending
     expect(screen.getByTestId("app-splash")).toBeTruthy();
     expect(screen.queryByTestId("landing-page")).toBeNull();
+    expect(screen.queryByTestId("app-shell")).toBeNull();
+    expect(fetchMock.mock.calls.map(([u]) => u)).toEqual(["/api/health"]);
 
     await act(async () => {
       pendingSession.resolve({ data: { session: null } });
@@ -484,8 +489,10 @@ describe("P10 landingSample 0-based evidence invariant (D9)", () => {
     }
 
     fireEvent.click(screen.getByTestId("citation-cl_sample_rag_2-sample_rag_01-4"));
-    const highlighted = demoFrame.querySelector('[data-source-id="sample_rag_01"][data-sentence-id="4"]');
-    expect(highlighted?.getAttribute("data-active")).toBe("true");
+    await waitFor(() => {
+      const highlighted = demoFrame.querySelector('[data-source-id="sample_rag_01"][data-sentence-id="4"]');
+      expect(highlighted?.getAttribute("data-active")).toBe("true");
+    });
   });
 });
 

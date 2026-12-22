@@ -7,6 +7,7 @@ import {
   enterLocalWorkspace,
   expectActiveSentence,
   expectCleanCallback,
+  expectContrast,
   expectMobileTargets,
   mockDiscover,
   mockHealth,
@@ -14,6 +15,7 @@ import {
   openLandingSignIn,
   pkceSession,
   railClick,
+  sourceSentence,
   usePageChecks,
 } from "./workbench.ts";
 
@@ -51,6 +53,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(landing.getByRole("heading", { level: 1 })).toHaveCount(1);
     await expect(navbar.getByTestId("landing-brand")).toContainText("VeriBrief");
     await expect(navbar.getByTestId("landing-nav-signup")).toHaveText("Đăng ký");
+    const skip = landing.getByRole("link", { name: "Chuyển đến nội dung chính" });
+    await page.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    expect((await skip.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expectContrast(skip);
     await openLandingMenu(page);
     await expect(navbar.getByTestId("landing-nav-signin")).toHaveText("Đăng nhập");
     await expectMobileTargets(navbar);
@@ -102,13 +109,77 @@ for (const theme of ["light", "dark"] as const) {
     const claim = getLandingSampleBrief("vi").items[0].claims[0];
     await demo.getByRole("button", { name: claim.text, exact: true }).click();
     await expectActiveSentence(page, claim.evidence[0]);
+    const digestTab = demo.getByTestId("mobile-pane-digest");
+    if (await digestTab.isVisible()) await digestTab.click();
+    const item = getLandingSampleBrief("vi").items.find(({ contradicted_claims }) => contradicted_claims.length > 0)!;
+    const [contradicted] = item.contradicted_claims;
+    await demo.getByTestId(`contradicted-toggle-${item.id}`).click();
+    await expectMobileTargets(demo);
+    const blockedText = demo.getByTestId(`claim-${contradicted.id}`).getByRole("button", { name: /Bản nháp/ });
+    await blockedText.click();
+    await expectActiveSentence(page, contradicted.evidence[0]);
+    await expect(sourceSentence(page, contradicted.evidence[0])).toHaveClass(/is-contra-active/);
+    await expectMobileTargets(demo);
     await expect(page.getByTestId("app-shell")).toHaveCount(0);
     expect(workspaceRequests).toEqual([]);
   });
 }
 
+for (const lang of ["vi", "en"] as const) {
+  for (const authEnabled of [true, false]) {
+    test(`navbar fits intermediate and narrow widths in ${lang} with ${authEnabled ? "auth" : "Local mode"}`, async ({ page }) => {
+      await page.addInitScript((language) => localStorage.setItem("veribrief-lang", language), lang);
+      if (authEnabled) await mockEnabledHealth(page);
+      else await mockHealth(page);
+      await page.goto("/");
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const navbar = page.getByTestId("landing-navbar");
+
+      for (const width of [1280, 1121, 960, 912, 901, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const menu = navbar.getByTestId("landing-mobile-menu-btn");
+        if (width <= 1120) {
+          await expect(menu).toBeVisible();
+          await openLandingMenu(page);
+        } else {
+          await expect(menu).toHaveCount(0);
+          await expect(navbar.getByTestId("landing-nav-overview")).toBeVisible();
+        }
+        const controls = await navbar.locator("a:visible, button:visible").evaluateAll((elements) =>
+          elements.map((element) => {
+            const box = element.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const content = range.getBoundingClientRect();
+            return {
+              label: element.getAttribute("aria-label") ?? element.textContent?.trim(),
+              left: content.width ? Math.min(box.left, content.left) : box.left,
+              right: content.width ? Math.max(box.right, content.right) : box.right,
+              top: box.top,
+              bottom: box.bottom,
+            };
+          }));
+        expect(controls.length).toBeGreaterThan(4);
+        for (const [index, control] of controls.entries()) {
+          expect(control.right, `${control.label} at ${width}px`).toBeLessThanOrEqual(width);
+          expect(control.left, `${control.label} at ${width}px`).toBeGreaterThanOrEqual(0);
+          for (const neighbor of controls.slice(index + 1)) {
+            if (control.top >= neighbor.bottom || neighbor.top >= control.bottom) continue;
+            expect(
+              Math.min(control.right, neighbor.right) - Math.max(control.left, neighbor.left),
+              `${control.label} and ${neighbor.label} at ${width}px`,
+            ).toBeLessThanOrEqual(0);
+          }
+        }
+        if (width <= 1120) await page.keyboard.press("Escape");
+      }
+    });
+  }
+}
+
 test("Landing opens sign-in and registration, toggles modes and restores focus", async ({ page }) => {
   await mockEnabledHealth(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const menu = page.getByTestId("landing-mobile-menu-btn");
   const signIn = page.getByTestId("landing-nav-signin");
@@ -119,12 +190,14 @@ test("Landing opens sign-in and registration, toggles modes and restores focus",
   await openLandingSignIn(page);
   await expect(title).toHaveText("Đăng nhập VeriBrief");
   await expect(dialog.getByTestId("auth-oauth-google")).toBeFocused();
+  await expectMobileTargets(dialog);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(await menu.isVisible() ? menu : signIn).toBeFocused();
 
   await signUp.click();
   await expect(title).toHaveText("Tạo tài khoản VeriBrief");
+  await expectMobileTargets(dialog);
   const toggle = dialog.getByTestId("auth-mode-toggle");
   await toggle.click();
   await expect(title).toHaveText("Đăng nhập VeriBrief");
