@@ -49,6 +49,7 @@ export const AUTH_URL_PARAMS: readonly string[] = [
   "provider_token",
   "provider_refresh_token",
   "code",
+  "sb_flow_id",
   "error",
   "error_code",
   "error_description",
@@ -147,6 +148,9 @@ function readSupabaseConfig(): SupabaseEnvConfig | null {
 let cachedClientPromise: Promise<SupabaseClient> | null = null;
 let cachedConfigKey = "";
 
+// Exact redirect URLs use the SDK's fixed verifier key across navigations.
+const PKCE_FLOW_STORAGE = /-auth-token-(?:flows|flow-[a-f0-9]{32})-code-verifier$/;
+
 export function isSupabaseAuthConfigured(): boolean {
   return readSupabaseConfig() !== null;
 }
@@ -161,15 +165,38 @@ async function getSupabaseClient(): Promise<SupabaseClient | null> {
     return cachedClientPromise;
   }
   cachedConfigKey = key;
-  cachedClientPromise = import("@supabase/supabase-js").then(({ createClient }) =>
-    createClient(config.url, config.anonKey, {
+  cachedClientPromise = import("@supabase/supabase-js").then(({ createClient }) => {
+    const memory = new Map<string, string>();
+    return createClient(config.url, config.anonKey, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        flowType: "pkce",
+        storage: {
+          getItem(key) {
+            if (PKCE_FLOW_STORAGE.test(key)) return memory.get(key) ?? null;
+            try { return memory.get(key) ?? window.localStorage.getItem(key); }
+            catch { return memory.get(key) ?? null; }
+          },
+          setItem(key, value) {
+            if (PKCE_FLOW_STORAGE.test(key)) {
+              memory.set(key, value);
+              return;
+            }
+            try { window.localStorage.setItem(key, value); memory.delete(key); }
+            catch { memory.set(key, value); }
+          },
+          removeItem(key) {
+            memory.delete(key);
+            if (PKCE_FLOW_STORAGE.test(key)) return;
+            try { window.localStorage.removeItem(key); }
+            catch { /* Storage is unavailable. */ }
+          },
+        },
       },
-    }),
-  );
+    });
+  });
   return cachedClientPromise;
 }
 
@@ -203,7 +230,7 @@ function extractSessionState(session: Session | null): {
   };
 }
 
-function scrubBrowserLocation(): void {
+export function scrubBrowserLocation(): void {
   if (typeof window === "undefined" || typeof window.history?.replaceState !== "function") {
     return;
   }
@@ -214,13 +241,13 @@ function scrubBrowserLocation(): void {
   }
 }
 
-export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
+export function useSupabaseAuth(serverAuthAllowed: boolean | null): SupabaseAuthState {
   const { t } = useI18n();
   const tRef = useRef(t);
   tRef.current = t;
 
   const configured = isSupabaseAuthConfigured();
-  const enabled = configured && serverAuthAllowed;
+  const enabled = configured && serverAuthAllowed !== false;
 
   const [status, setStatus] = useState<AuthStatus>(() => (enabled ? "loading" : "disabled"));
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -262,8 +289,10 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
   useEffect(() => {
     if (!enabled) {
       applySession(null, "disabled");
+      scrubBrowserLocation();
       return;
     }
+    if (serverAuthAllowed === null) return;
 
     const scope = new AbortController();
     authScope.current = scope.signal;
@@ -306,7 +335,7 @@ export function useSupabaseAuth(serverAuthAllowed: boolean): SupabaseAuthState {
       scope.abort();
       unsubscribe?.();
     };
-  }, [applySession, enabled]);
+  }, [applySession, enabled, serverAuthAllowed]);
 
   const getAccessToken = useCallback(async (userId: string): Promise<string | null> => {
     if (!enabled) return null;

@@ -38,6 +38,8 @@ export interface AccountSyncState {
   syncing: boolean;
   syncError: string | null;
   serverRuns: RunSummary[];
+  runSharePaths: ReadonlyMap<string, string | null>;
+  updateRunSharePath: (runId: string, path: string | null) => void;
   nextCursor: string | null;
   loadingRuns: boolean;
   loadingMoreRuns: boolean;
@@ -188,6 +190,22 @@ export function useAccountSync({
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [serverRuns, setServerRuns] = useState<RunSummary[]>([]);
+  const [shareState, setShareState] = useState(() => new Map<string, { path: string | null; revision: number }>());
+  const shareRevision = useRef(0);
+  const applyRunShares = useCallback((runs: Pick<RunSummary, "run_id" | "share_path">[], revision: number) => {
+    setShareState((current) => {
+      const next = new Map(current);
+      for (const run of runs) {
+        if ((next.get(run.run_id)?.revision ?? 0) < revision) {
+          next.set(run.run_id, { path: run.share_path ?? null, revision });
+        }
+      }
+      return next;
+    });
+  }, []);
+  const updateRunSharePath = useCallback((runId: string, path: string | null) => {
+    applyRunShares([{ run_id: runId, share_path: path }], ++shareRevision.current);
+  }, [applyRunShares]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingRuns, setLoadingRuns] = useState(false);
   const [loadingMoreRuns, setLoadingMoreRuns] = useState(false);
@@ -225,6 +243,7 @@ export function useAccountSync({
     const scope = scopeRef.current;
     if (!signedIn || !userId || !scope) return;
     const controller = new AbortController();
+    const revision = ++shareRevision.current;
     setSyncing(true);
     setSyncError(null);
     setLoadingRuns(true);
@@ -271,6 +290,7 @@ export function useAccountSync({
         }
 
         if (runsRes.status === "fulfilled") {
+          applyRunShares(runsRes.value.items, revision);
           setServerRuns(runsRes.value.items);
           setNextCursor(runsRes.value.next_cursor);
           setRunsError(null);
@@ -298,7 +318,7 @@ export function useAccountSync({
     return () => {
       controller.abort();
     };
-  }, [signedIn, userId, reloadNonce]);
+  }, [applyRunShares, signedIn, userId, reloadNonce]);
 
   const refreshAll = useCallback(() => {
     if (!signedIn) return;
@@ -309,6 +329,7 @@ export function useAccountSync({
     if (!signedIn) return;
     runsAbortRef.current?.abort();
     const controller = new AbortController();
+    const revision = ++shareRevision.current;
     runsAbortRef.current = controller;
     setLoadingRuns(true);
     setRunsError(null);
@@ -319,6 +340,7 @@ export function useAccountSync({
         if (controller.signal.aborted || !token) return;
         const page = await getMyRuns(token, { limit: 20 }, controller.signal);
         if (controller.signal.aborted) return;
+        applyRunShares(page.items, revision);
         setServerRuns(page.items);
         setNextCursor(page.next_cursor);
       } catch (error: unknown) {
@@ -331,11 +353,12 @@ export function useAccountSync({
         }
       }
     })();
-  }, [signedIn]);
+  }, [applyRunShares, signedIn]);
 
   const loadMoreRuns = useCallback(async () => {
     const signal = scopeRef.current?.signal;
     if (!signal || !signedIn || !nextCursor || loadingMoreRuns) return;
+    const revision = ++shareRevision.current;
     setLoadingMoreRuns(true);
     setRunsError(null);
     try {
@@ -343,6 +366,7 @@ export function useAccountSync({
       if (!token || signal.aborted) return;
       const page = await getMyRuns(token, { limit: 20, cursor: nextCursor }, signal);
       if (signal.aborted) return;
+      applyRunShares(page.items, revision);
       setServerRuns((prev) => {
         const existing = new Set(prev.map((item) => item.run_id));
         const fresh = page.items.filter((item) => !existing.has(item.run_id));
@@ -356,13 +380,14 @@ export function useAccountSync({
     } finally {
       if (!signal.aborted) setLoadingMoreRuns(false);
     }
-  }, [signedIn, nextCursor, loadingMoreRuns]);
+  }, [applyRunShares, signedIn, nextCursor, loadingMoreRuns]);
 
   const openServerRun = useCallback(
     async (runId: string, cancel: AbortSignal): Promise<OwnedBriefResult | null> => {
       const accountScope = scopeRef.current?.signal;
       if (!accountScope || !signedIn) return null;
       const signal = AbortSignal.any([accountScope, cancel]);
+      const revision = ++shareRevision.current;
       setRestoringRunId(runId);
       try {
         const token = await callbacksRef.current.getAccessToken();
@@ -370,6 +395,7 @@ export function useAccountSync({
         const detail = await getMyRunDetail(token, runId, signal);
         if (signal.aborted) return null;
         if ("items" in detail && detail.status === "completed" && detail.workspace === "user" && detail.verified) {
+          applyRunShares([detail], revision);
           return detail;
         }
         callbacksRef.current.onNotify(
@@ -387,7 +413,7 @@ export function useAccountSync({
         if (!accountScope.aborted) setRestoringRunId((current) => (current === runId ? null : current));
       }
     },
-    [signedIn],
+    [applyRunShares, signedIn],
   );
 
   const syncProfile = useCallback(
@@ -477,6 +503,8 @@ export function useAccountSync({
     syncing,
     syncError,
     serverRuns,
+    runSharePaths: new Map(Array.from(shareState, ([id, { path }]) => [id, path])),
+    updateRunSharePath,
     nextCursor,
     loadingRuns,
     loadingMoreRuns,

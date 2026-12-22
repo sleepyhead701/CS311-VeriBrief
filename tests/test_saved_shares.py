@@ -316,7 +316,7 @@ def test_share_errors_and_headers(client, social, monkeypatch):
         assert_error(no_store(response, 503), 503, "storage_unavailable")
 
 
-def test_share_scrubs_serialized_payload_and_renders_reader_evidence(client, social):
+def test_share_scrubs_serialized_payload_and_renders_reader_evidence(client, social, accounts):
     session, alice, _, _, _ = social
     shared = article("shared")
     paste = article("paste", origin_type="paste", url="veribrief://paste/paste")
@@ -325,7 +325,8 @@ def test_share_scrubs_serialized_payload_and_renders_reader_evidence(client, soc
         mode="live", llm_provider_host="private-provider.example.org", llm_model="private-model",
         profile=Profile(id="private-id", name="owner@example.org", interests=["private-interest"],
                         description="private-description", excluded_topics=["private-exclusion"]),
-        decisions=[{"private-decision": True}], metrics={"duration_ms": 2, "private-metric": 4},
+        decisions=[{"private-decision": True}],
+        metrics={"duration_ms": {"trace": "private-metric-trace"}, "supported_claims": 3, "private-metric": 4},
         usage=[Usage(stage="writer", provider="private-provider", model="private-model", duration_ms=1)],
         trace=[Trace(stage="writer", status="ok", message="private-trace", duration_ms=1)],
         error="private-error",
@@ -337,28 +338,46 @@ def test_share_scrubs_serialized_payload_and_renders_reader_evidence(client, soc
             "ranking_reason": "private-ranking", "matched_keywords": ["private-keyword"],
             "claims": [Claim(id=source.id, text=quote, verdict="supported", evidence=[
                 Evidence(article_id=source.id, sentence_id=0, quote=quote, url=source.url),
-            ])],
+            ]), Claim(id="unclear", text="private-unclear-claim", verdict="unclear")],
+            "background": [{"id": "older", "title": "Earlier report", "excerpt": "Earlier findings.",
+                            "owner_id": "private-owner", "email": "owner@example.org",
+                            "decisions": ["private-background-decision"], "url": "https://example.org/older",
+                            "published_at": {"trace": "private-background-trace"}}],
         })
         item.initial_claims = [Claim(id="raw", text="private-initial-claim")]
         run.items.append(item)
-    payload = shares.share_payload(run)
+    with session() as repository:
+        repository.upsert_articles([paste, expired])
+        if isinstance(repository, SQLiteRepository):
+            repository.save_run(run.model_copy(update={"metrics": run.metrics | {"duration_ms": 2}}))
+            # Inject noncanonical payload metadata after the scalar column has been written.
+            with closing(sqlite3.connect(accounts[0])) as connection, connection:
+                connection.execute(
+                    "update runs set payload = json_set(payload, '$.metrics.duration_ms', json(?)) where run_id = ?",
+                    (json.dumps(run.metrics["duration_ms"]), run.run_id),
+                )
+        else:
+            repository.save_run(run)
+    link = client.post(f"{RUNS}/verified/share", headers=alice).json()
+    with session(None) as repository:
+        payload = repository.shared_payload(link["token"])
+    assert payload is not None
     serialized = json.dumps(payload)
-    for marker in ("private-", "owner@example.org", '"owner_id"', '"email"', '"excluded_topics"',
-                   '"description"', '"filters"', '"share_path"'):
-        assert marker not in serialized
+    markers = ("private-", "owner@example.org", '"owner_id"', '"email"', '"share_path"')
+    assert all(marker not in serialized for marker in (*markers, '"excluded_topics"', '"description"', '"filters"'))
     assert payload["run_mode"] == "byok"
     snapshot = payload["run"]
     assert snapshot["profile"] == {"id": "shared", "name": "VeriBrief", "interests": []}
     assert snapshot["llm_provider_host"] is snapshot["llm_model"] is snapshot["error"] is None
     assert snapshot["decisions"] == snapshot["trace"] == snapshot["usage"] == []
-    assert snapshot["metrics"] == {"duration_ms": 2}
+    assert snapshot["metrics"] == {"supported_claims": 3}
     assert all(item["initial_claims"] == item["matched_keywords"] == [] and item["ranking_reason"] == ""
                for item in snapshot["items"])
 
-    with session() as repository:
-        repository.upsert_articles([paste, expired])
-        repository.save_run(run)
-    link = client.post(f"{RUNS}/verified/share", headers=alice).json()
+    assert all(item["background"] == [{"id": "older", "title": "Earlier report", "excerpt": "Earlier findings.",
+                                       "url": "https://example.org/older"}]
+               for item in snapshot["items"])
+    assert all(len(item["claims"]) == 1 for item in snapshot["items"])
     response = public_headers(client.get(f"{PUBLIC}/{link['token']}"), 200).json()
     sources = {source["article_id"]: source for source in response["sources"]}
     assert sources["shared"]["source_sentences"] and not sources["shared"]["source_expired"]
@@ -366,7 +385,7 @@ def test_share_scrubs_serialized_payload_and_renders_reader_evidence(client, soc
         assert sources[article_id]["source_expired"] and sources[article_id]["source_sentences"] == []
     quotes = {item["id"]: item["claims"][0]["evidence"][0]["quote"] for item in response["items"]}
     assert quotes == {source.id: sentences(source.content)[0] for source in (shared, paste, expired)}
-    assert "private-" not in json.dumps(response)
+    assert all(marker not in json.dumps(response) for marker in markers)
     with session(None) as repository:
         repository.upsert_articles([shared.model_copy(update={
             "content": "The updated source now reports findings from a different study.",
@@ -378,12 +397,13 @@ def test_share_scrubs_serialized_payload_and_renders_reader_evidence(client, soc
 @pytest.mark.parametrize("invalid", [
     {"version": 2}, {"version": True}, {"run_mode": []}, {"run_mode": "other"}, {"run": None}, {},
     {"run": {"status": "failed"}}, {"run": {"workspace": "dev"}}, {"run": {"options": {"verify": False}}},
+    {"run": {"options": {}}}, {"run": {"options": {"verify": "true"}}}, {"run": {"options": {"verify": 1}}},
 ])
 def test_public_result_rechecks_stored_wrapper_and_gate(invalid):
     owner = MemoryRepository(owner_id=USER_ID, clock=lambda: NOW)
     run = _verified_run()
     owner.save_run(run)
-    payload = shares.share_payload(run)
+    payload = shares.share_payload(run, [])
     if not invalid:
         del payload["run"]
     elif isinstance(invalid.get("run"), dict):

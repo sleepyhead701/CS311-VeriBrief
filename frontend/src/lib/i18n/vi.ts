@@ -348,6 +348,9 @@ export const vi = {
   "sources.privateHostError":
     "SafeFetcher không cho phép theo dõi địa chỉ mạng nội bộ hoặc localhost.",
   "sources.duplicateError": "Nguồn tin này đã có trong danh sách theo dõi.",
+  "sources.urlEmpty": "URL không được để trống.",
+  "sources.urlTooLong": "URL vượt quá giới hạn {limit} ký tự.",
+  "sources.urlInvalid": "URL phải là địa chỉ http:// hoặc https:// hợp lệ.",
   "sources.maxActiveToast":
     "Chỉ có thể bật tối đa {limit} nguồn tin. Hãy tắt bớt nguồn hoặc chờ nguồn đang lưu.",
   "sources.addedActiveToast": "Đã thêm nguồn “{name}” vào danh sách theo dõi.",

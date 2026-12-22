@@ -59,15 +59,15 @@ export function SplitWorkbench({
   }, [result.sources]);
 
   const fallbackQuotesByArticle = useMemo(() => {
-    const record: Record<string, string[]> = {};
+    const record = new Map<string, string[]>();
     for (const item of result.items) {
       for (const claim of [...item.claims, ...item.contradicted_claims]) {
         for (const ev of claim.evidence) {
-          const list = record[ev.article_id] ?? [];
+          const list = record.get(ev.article_id) ?? [];
           if (!list.includes(ev.quote)) {
             list.push(ev.quote);
           }
-          record[ev.article_id] = list;
+          record.set(ev.article_id, list);
         }
       }
     }

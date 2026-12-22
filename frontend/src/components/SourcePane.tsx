@@ -14,7 +14,7 @@ interface SourcePaneProps {
   selectedArticleId: string | null;
   onSelectArticle: (articleId: string) => void;
   activeCitation: ActiveCitation | null;
-  fallbackQuotesByArticle: Record<string, string[]>;
+  fallbackQuotesByArticle: ReadonlyMap<string, string[]>;
   highlightKeywords?: readonly string[];
   readOnly?: boolean;
   savedIds?: ReadonlySet<string>;
@@ -99,7 +99,7 @@ export function SourcePane({
   const expiredQuotes =
     activeCitation && activeCitation.articleId === activeSource.article_id
       ? [activeCitation.quote]
-      : (fallbackQuotesByArticle[activeSource.article_id] ?? []);
+      : (fallbackQuotesByArticle.get(activeSource.article_id) ?? []);
 
   const isWebSource = activeSource.origin_type === "web";
   const showSourceActions = !readOnly && isWebSource && (Boolean(onToggleSaveSource) || Boolean(onShareSource));

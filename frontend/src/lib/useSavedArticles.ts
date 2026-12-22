@@ -37,6 +37,11 @@ function saveErrorMessage(error: unknown, t: TranslateFn): string {
   return t("saved.loadError");
 }
 
+function applySavedWrite(items: SavedArticle[], id: string, saved: SavedArticle | null): SavedArticle[] {
+  const remaining = items.filter((item) => item.article_id !== id);
+  return saved ? [saved, ...remaining] : remaining;
+}
+
 /**
  * Saved ("Xem sau") list. The owning component is remounted per auth identity, so the
  * guest → account migration (API_CONTRACT §15.4) runs once per signed-in identity.
@@ -47,11 +52,13 @@ export function useSavedArticles({
   notify,
   t,
 }: SavedArticlesOptions): SavedArticlesState {
-  const [serverState, setServerState] = useState<ServerSavedState>({ kind: "loading" });
-  const [serverIds, setServerIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [loadState, setLoadState] = useState<"loading" | "ready" | { message: string }>("loading");
+  const [items, setItems] = useState<SavedArticle[]>([]);
+  const [optimistic, setOptimistic] = useState(() => new Map<string, boolean>());
   const [guestEntries, setGuestEntries] = useState<GuestSavedEntry[]>(readGuestSaved);
   const [reloadNonce, setReloadNonce] = useState(0);
   const pending = useRef(new Set<string>());
+  const writesDuringRead = useRef<Map<string, SavedArticle | null> | null>(null);
   const migrated = useRef(false);
   const live = useRef({ getAccessToken, notify, t });
   live.current = { getAccessToken, notify, t };
@@ -60,7 +67,9 @@ export function useSavedArticles({
     if (!signedIn) return;
     const controller = new AbortController();
     const { signal } = controller;
-    setServerState({ kind: "loading" });
+    const writes = new Map<string, SavedArticle | null>();
+    writesDuringRead.current = writes;
+    setLoadState("loading");
     void (async () => {
       try {
         const token = await live.current.getAccessToken();
@@ -78,22 +87,22 @@ export function useSavedArticles({
         }
         const page = await getMySaved(token, signal);
         if (signal.aborted) return;
-        setServerState({ kind: "ready", items: page.items });
-        setServerIds(new Set(page.items.map((item) => item.article_id)));
+        let refreshed = page.items;
+        for (const [id, saved] of writes) refreshed = applySavedWrite(refreshed, id, saved);
+        setItems(refreshed);
+        setLoadState("ready");
       } catch (error: unknown) {
         if (signal.aborted || isAbortError(error)) return;
         const message = error instanceof ApiError
           ? formatErrorMessage(error.code, error.message, live.current.t)
           : live.current.t("saved.loadError");
-        setServerState({ kind: "error", message });
+        setLoadState({ message });
+      } finally {
+        if (writesDuringRead.current === writes) writesDuringRead.current = null;
       }
     })();
     return () => controller.abort();
   }, [signedIn, reloadNonce]);
-
-  const updateItems = useCallback((update: (items: SavedArticle[]) => SavedArticle[]) => {
-    setServerState((prev) => (prev.kind === "ready" ? { kind: "ready", items: update(prev.items) } : prev));
-  }, []);
 
   const toggleSave = useCallback(
     (article: SaveableArticle) => {
@@ -115,41 +124,43 @@ export function useSavedArticles({
       }
       if (pending.current.has(id)) return;
       pending.current.add(id);
-      const wasSaved = serverIds.has(id);
-      const setSaved = (saved: boolean) =>
-        setServerIds((prev) => {
-          const next = new Set(prev);
-          if (saved) next.add(id);
-          else next.delete(id);
-          return next;
-        });
-      setSaved(!wasSaved);
+      const wasSaved = items.some((item) => item.article_id === id);
+      setOptimistic((prev) => new Map(prev).set(id, !wasSaved));
       void (async () => {
         try {
           const token = await live.current.getAccessToken();
           if (!token) throw new ApiError({ status: 401, code: "unauthorized", message: tr("error.unauthorized") });
-          if (wasSaved) {
-            await unsaveMyArticle(token, id);
-            updateItems((items) => items.filter((item) => item.article_id !== id));
-          } else {
-            const saved = await saveMyArticle(token, id);
-            updateItems((items) => [saved, ...items.filter((item) => item.article_id !== id)]);
-          }
+          let saved: SavedArticle | null = null;
+          if (wasSaved) await unsaveMyArticle(token, id);
+          else saved = await saveMyArticle(token, id);
+          writesDuringRead.current?.set(id, saved);
+          setItems((prev) => applySavedWrite(prev, id, saved));
         } catch (error: unknown) {
-          setSaved(wasSaved);
           toast(saveErrorMessage(error, tr));
         } finally {
           pending.current.delete(id);
+          setOptimistic((prev) => {
+            const next = new Map(prev);
+            next.delete(id);
+            return next;
+          });
         }
       })();
     },
-    [signedIn, serverIds, guestEntries, updateItems],
+    [signedIn, items, guestEntries],
   );
 
-  const savedIds = useMemo<ReadonlySet<string>>(
-    () => (signedIn ? serverIds : new Set(guestEntries.map((entry) => entry.article_id))),
-    [signedIn, serverIds, guestEntries],
-  );
+  const savedIds = useMemo<ReadonlySet<string>>(() => {
+    if (!signedIn) return new Set(guestEntries.map((entry) => entry.article_id));
+    const ids = new Set(items.map((item) => item.article_id));
+    for (const [id, saved] of optimistic) {
+      if (saved) ids.add(id);
+      else ids.delete(id);
+    }
+    return ids;
+  }, [signedIn, items, optimistic, guestEntries]);
+  const serverState: ServerSavedState = loadState === "ready" ? { kind: "ready", items }
+    : loadState === "loading" ? { kind: "loading" } : { kind: "error", message: loadState.message };
 
   return {
     savedIds,

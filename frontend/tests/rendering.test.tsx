@@ -254,7 +254,7 @@ it.each([
     <>
       <DigestItemCard item={item} originType="paste" verifiedRun activeCitation={null} onSelectCitation={noop} />
       <SourcePane sources={[source]} selectedArticleId={source.article_id} onSelectArticle={noop}
-        activeCitation={null} fallbackQuotesByArticle={{}} />
+        activeCitation={null} fallbackQuotesByArticle={new Map()} />
     </>,
   );
   const links = container.querySelectorAll("a");

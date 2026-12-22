@@ -32,13 +32,14 @@ export function inferCustomSourceKind(url: string): "rss" | "web" {
   return FEED_URL_HINT_RE.test(url.trim()) ? "rss" : "web";
 }
 
-export function validateSourceInput(source: WebSourceInput): string | null {
+function validateSourceInput(source: WebSourceInput, lang: Lang): string | null {
   const locator = source.locator.trim();
   if (!locator) {
     return "Định danh nguồn tin không được để trống.";
   }
   if (source.kind === "rss" || source.kind === "web") {
-    return validateWebUrl(locator);
+    const invalid = validateWebUrl(locator);
+    return invalid ? translate(lang, invalid.key, invalid.params) : null;
   }
   if (source.kind === "github") {
     if (
@@ -208,7 +209,7 @@ function buildInputs(source: SourceDraft, lang: Lang): {
     for (const [index, entry] of source.sources.entries()) {
       const locator = entry.locator.trim();
       const name = entry.name?.trim();
-      const validationError = validateSourceInput({ ...entry, locator });
+      const validationError = validateSourceInput({ ...entry, locator }, lang);
       if (validationError) {
         return { error: `Nguồn #${index + 1}: ${validationError}` };
       }
@@ -230,7 +231,7 @@ function buildInputs(source: SourceDraft, lang: Lang): {
   }
   for (const [index, url] of urls.entries()) {
     const error = validateWebUrl(url);
-    if (error) return { error: `URL dòng ${index + 1}: ${error}` };
+    if (error) return { error: `URL dòng ${index + 1}: ${translate(lang, error.key, error.params)}` };
   }
   return {
     inputs: [

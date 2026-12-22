@@ -90,7 +90,7 @@ export function SavedView({
           {authEnabled && (
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn btn-primary btn-sm btn-touch"
               data-testid="saved-guest-signin-btn"
               onClick={(event) => onOpenAuth(event.currentTarget)}
             >
@@ -120,7 +120,7 @@ export function SavedView({
                 <p style={{ margin: "4px 0 10px" }}>{serverState.message}</p>
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="btn btn-sm btn-touch"
                   data-testid="saved-retry-btn"
                   onClick={onRetryLoad}
                 >
@@ -286,7 +286,7 @@ export function SavedView({
             </strong>
             <button
               type="button"
-              className="btn btn-sm btn-ghost"
+              className="btn btn-sm btn-ghost btn-touch"
               data-testid="saved-clear-selection-btn"
               onClick={onClearSelection}
             >
@@ -295,7 +295,7 @@ export function SavedView({
           </div>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary btn-sm btn-touch"
             data-testid="saved-verify-selected-btn"
             disabled={serverAiUnavailable}
             aria-describedby={serverAiUnavailable ? "server-ai-unavailable-notice" : undefined}

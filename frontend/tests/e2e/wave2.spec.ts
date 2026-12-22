@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { AdlcMetricPoint, BriefRequest, PersonalSource, Profile, ProfileInput, RunSummary } from "../../src/api/types.ts";
 import { DISCOVER_DEFAULT_INTERESTS } from "../../src/lib/discover.ts";
 import { health, makeDiscoverResponse, makeResult, makeRetrieveResponse, sseForResult } from "../fixtures.ts";
-import { defaultCorpusStats, expectNoHorizontalOverflow, gotoWorkbench, mockDiscover, mockHealth, openByok, railClick, usePageChecks, verifyFirstDiscoverCard } from "./workbench.ts";
+import { defaultCorpusStats, expectCleanCallback, expectNoHorizontalOverflow, fixtureAuthCode, gotoWorkbench, mockDiscover, mockHealth, openByok, pkceSession, railClick, seedPkceVerifier, usePageChecks, verifyFirstDiscoverCard } from "./workbench.ts";
 
 const email = "account@example.invalid";
 const accessToken = "wave2-access-token-fixture";
@@ -40,6 +40,7 @@ usePageChecks(test, [422, 503, "net::ERR_INTERNET_DISCONNECTED"]);
 async function mockAuth(page: Page, appURL: string, account = {
   id: "21f800cb-bdfa-4a74-a4fa-c0de07653b43", email, accessToken,
 }, dev = false, logoutStatus: 204 | 503 | "offline" = 204, logoutGate?: Promise<void>) {
+  await seedPkceVerifier(page);
   await page.route("https://wave2.invalid/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -53,8 +54,14 @@ async function mockAuth(page: Page, appURL: string, account = {
       case "/auth/v1/otp":
         expect(request.method()).toBe("POST");
         expect(request.postDataJSON()).toMatchObject({ email, create_user: true });
-        expect(url.searchParams.get("redirect_to")).toBe(`${appURL}/`);
+        const redirect = new URL(url.searchParams.get("redirect_to") ?? "");
+        expect(`${redirect.origin}${redirect.pathname}`).toBe(`${appURL}/`);
+        expect(request.postDataJSON().code_challenge_method.toLowerCase()).toBe("s256");
         return route.fulfill({ json: {}, headers });
+      case "/auth/v1/token":
+        expect(url.searchParams.get("grant_type")).toBe("pkce");
+        expect(Boolean(request.postDataJSON()?.code_verifier)).toBe(true);
+        return route.fulfill({ json: pkceSession(account, refreshToken), headers });
       case "/auth/v1/user":
         expect(request.headers().authorization).toBe(`Bearer ${account.accessToken}`);
         return route.fulfill({ json: { id: account.id, email: account.email }, headers });
@@ -77,11 +84,8 @@ async function mockAuth(page: Page, appURL: string, account = {
   await mockDiscover(page);
 }
 
-function magicLink(token = accessToken) {
-  return `/?callback=1#${new URLSearchParams({
-    access_token: token, refresh_token: refreshToken,
-    expires_in: "3600", token_type: "bearer", type: "magiclink",
-  })}`;
+function magicLink() {
+  return `/?callback=1&code=${fixtureAuthCode}`;
 }
 
 async function mockProfileEdits(page: Page, profile: Profile) {
@@ -653,7 +657,7 @@ test("switching accounts clears private account state while the new profile load
     await page.getByTestId("server-history-load-more").click();
     await paging;
     await railClick(page, "rail-nav-sources");
-    await other.goto(magicLink(nextAccount.accessToken));
+    await other.goto(magicLink());
     await expect(page.getByTestId("rail-account-btn")).toHaveAttribute("aria-label", /next@example.invalid/);
     await railClick(page, "rail-account-btn");
     await expect(page.getByTestId("auth-user-email")).toHaveText(nextAccount.email);
@@ -1106,15 +1110,19 @@ for (const theme of ["light", "dark"] as const) {
       await gotoWorkbench(page, theme);
       await railClick(page, "rail-auth-btn");
       await page.getByTestId("auth-email-input").fill(email);
+      const otpRequest = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/auth/v1/otp");
       await page.getByTestId("auth-submit-btn").click();
       await expect(page.getByTestId("auth-sent-notice")).toBeVisible();
       await expectNoHorizontalOverflow(page);
-      const fragment = new URLSearchParams({
-        access_token: accessToken, refresh_token: refreshToken,
-        expires_in: "3600", token_type: "bearer", type: "magiclink",
-      });
-      await page.goto(`/?callback=1#${fragment}`);
-      await expect.poll(() => new URL(page.url()).hash).toBe("");
+      const callback = new URL(new URL((await otpRequest).url()).searchParams.get("redirect_to") ?? "");
+      callback.searchParams.set("code", "fixture-magic-link-code");
+      callback.searchParams.set("callback", "1");
+      await page.goto(callback.href);
+      await expectCleanCallback(page);
+      await page.goBack();
+      await expectCleanCallback(page);
+      await page.goForward();
+      await expectCleanCallback(page);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 
       await railClick(page, "rail-nav-profile");

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../src/App.tsx";
-import type { OwnedBriefResult } from "../src/api/types.ts";
+import type { OwnedBriefResult, SavedArticle } from "../src/api/types.ts";
 import { AuthModal } from "../src/components/AuthModal.tsx";
 import { SharedBriefView } from "../src/components/SharedBriefView.tsx";
 import { buildExportJson, serializeExportJson } from "../src/lib/export.ts";
@@ -17,7 +17,9 @@ import {
 import type { GuestSavedEntry } from "../src/lib/savedArticles.ts";
 import { shareArticle, shareBrief } from "../src/lib/share.ts";
 import { readOAuthRedirectError, scrubAuthParams, useSupabaseAuth } from "../src/lib/supabaseAuth.ts";
-import { health, makeDiscoverResponse, makeResult, sampleCorpusStats } from "./fixtures.ts";
+import { useAccountSync } from "../src/lib/useAccountSync.ts";
+import { useSavedArticles } from "../src/lib/useSavedArticles.ts";
+import { health, makeDiscoverCards, makeDiscoverResponse, makeResult, sampleCorpusStats } from "./fixtures.ts";
 
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock("@supabase/supabase-js", () => ({ createClient }));
@@ -40,6 +42,12 @@ afterEach(() => {
 
 function entry(id: string, savedAt: string): GuestSavedEntry {
   return { article_id: id, title: `T ${id}`, url: `https://example.com/${id}`, source: "Ex", saved_at: savedAt };
+}
+
+function deferResponse() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => { resolve = done; });
+  return { promise, resolve };
 }
 
 // --- D1 OAuth helpers -------------------------------------------------------------
@@ -83,6 +91,9 @@ it("calls signInWithOAuth with the exact options per provider", async () => {
     [{ provider: "google", options: { redirectTo } }],
     [{ provider: "azure", options: { redirectTo, scopes: "email" } }],
   ]);
+  expect(createClient).toHaveBeenCalledWith(expect.any(String), expect.any(String), {
+    auth: expect.objectContaining({ flowType: "pkce", detectSessionInUrl: true }),
+  });
 });
 
 it("captures the redirect error, scrubs the URL, clears on a new attempt and logs no tokens", async () => {
@@ -112,12 +123,11 @@ it("opens AuthModal with the cancel message after an OAuth redirect and does not
   const alert = await screen.findByTestId("auth-error");
   expect(alert.textContent).toBe(translate("vi", "auth.oauth.cancelled"));
   expect(document.body.textContent).not.toContain("<script>");
-  expect(document.activeElement).toBe(screen.getByTestId("auth-oauth-google"));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("auth-oauth-google")));
   fireEvent.click(screen.getByTestId("auth-close-btn"));
   await waitFor(() => expect(screen.queryByTestId("auth-error")).toBeNull());
   expect(screen.queryByTestId("auth-oauth-google")).toBeNull();
 });
-
 it("renders OAuth buttons first and calls the provider handler", async () => {
   const onSignInWithOAuth = vi.fn().mockResolvedValue({ ok: true });
   render(
@@ -351,3 +361,81 @@ it("routes /s/<token> to the shared view and other /s/ paths to the app", async 
   expect(await screen.findByTestId("left-rail")).toBeTruthy();
 });
 
+it("renders a public brief with an expired source whose ID is constructor", async () => {
+  const result = makeResult();
+  const quote = result.items[0].claims[0].evidence[0].quote;
+  result.sources[0].article_id = "constructor";
+  result.sources[0].source_expired = true;
+  result.sources[0].source_sentences = [];
+  result.items[0].article_ids = ["constructor"];
+  result.items[0].claims[0].evidence[0].article_id = "constructor";
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(result)));
+  const { container } = renderShared();
+  await screen.findByTestId("shared-brief-banner");
+  expect(container.querySelector("blockquote")?.textContent).toContain(quote);
+});
+
+it.each(["read", "write"] as const)("keeps a Saved write when the %s finishes first", async (first) => {
+  const read = deferResponse();
+  const write = deferResponse();
+  const card = makeDiscoverCards()[0];
+  const saved: SavedArticle = { ...card, score: null, match_tier: null, matched_keywords: [], matched_clusters: [],
+    saved_at: "2026-12-21T00:00:00Z", expired: false };
+  const fetch = vi.fn((_url: string, init?: RequestInit) => init?.method === "POST" ? write.promise : read.promise);
+  vi.stubGlobal("fetch", fetch);
+  const { result } = renderHook(() => useSavedArticles({
+    signedIn: true, getAccessToken: async () => "fixture", notify: vi.fn(), t: (key) => key,
+  }));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  act(() => result.current.toggleSave(card));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  const finishRead = () => act(async () => { read.resolve(Response.json({ items: [] })); });
+  const finishWrite = () => act(async () => { write.resolve(Response.json(saved, { status: 201 })); });
+  if (first === "read") {
+    await finishRead();
+    expect(result.current.savedIds.has(card.article_id)).toBe(true);
+    await finishWrite();
+  } else {
+    await finishWrite();
+    await finishRead();
+  }
+  expect(result.current.savedIds.has(card.article_id)).toBe(true);
+  expect(result.current.serverState).toEqual({ kind: "ready", items: [saved] });
+});
+
+it.each(["read", "write"] as const)("reconciles a share revoke when the %s finishes first", async (first) => {
+  const run = makeResult();
+  const oldPath = `/s/${TOKEN}`;
+  const newPath = `/s/${"B".repeat(32)}`;
+  const summary = { run_id: run.run_id, created_at: run.created_at, status: run.status,
+    supported_count: 1, contradicted_count: 0, share_path: oldPath };
+  const held = deferResponse();
+  const original = { items: [summary], next_cursor: null };
+  let lists = 0;
+  const fetch = vi.fn(async (url: string) => {
+    if (url.startsWith("/api/me/runs?")) return ++lists === 2 ? held.promise : Response.json(original);
+    if (url === `/api/me/runs/${run.run_id}`) return Response.json({ ...run, workspace: "user", share_path: newPath });
+    return Response.json([]);
+  });
+  vi.stubGlobal("fetch", fetch);
+  const callback = vi.fn();
+  const { result } = renderHook(() => useAccountSync({
+    signedIn: true, userId: "account", getAccessToken: async () => "fixture",
+    onProfilesHydrated: callback, onSourcesHydrated: callback, onSourceServerIdLinked: callback, onNotify: callback,
+  }));
+  await waitFor(() => expect(result.current.runSharePaths.get(run.run_id)).toBe(oldPath));
+  act(() => result.current.refreshRuns());
+  await waitFor(() => expect(lists).toBe(2));
+  const finishRead = () => act(async () => { held.resolve(Response.json(original)); });
+  const finishRevoke = () => act(() => result.current.updateRunSharePath(run.run_id, null));
+  if (first === "read") {
+    await finishRead();
+    finishRevoke();
+  } else {
+    finishRevoke();
+    await finishRead();
+  }
+  expect(result.current.runSharePaths.get(run.run_id)).toBeNull();
+  await act(async () => { await result.current.openServerRun(run.run_id, new AbortController().signal); });
+  expect(result.current.runSharePaths.get(run.run_id)).toBe(newPath);
+});

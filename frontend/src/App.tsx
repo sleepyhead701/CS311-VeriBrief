@@ -70,7 +70,7 @@ import {
   buildBriefRequest,
 } from "./lib/requestBuilder.ts";
 import type { DevOptionsDraft, SubmitBriefPayload } from "./lib/requestBuilder.ts";
-import { useSupabaseAuth } from "./lib/supabaseAuth.ts";
+import { scrubBrowserLocation, useSupabaseAuth } from "./lib/supabaseAuth.ts";
 import type { SupabaseAuthState } from "./lib/supabaseAuth.ts";
 import {
   applyResolvedTheme,
@@ -118,6 +118,9 @@ export function App() {
   const shareToken = typeof window !== "undefined"
     ? window.location.pathname.match(SHARE_ROUTE_RE)?.[1]
     : undefined;
+  useEffect(() => {
+    if (shareToken) scrubBrowserLocation();
+  }, [shareToken]);
   return (
     <I18nProvider>
       {shareToken ? <SharedBriefView token={shareToken} /> : <MainApp />}
@@ -132,7 +135,7 @@ function MainApp() {
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
   const [activeView, setActiveView] = useState<ActiveView>("discover");
   const health = healthState.kind === "ready" ? healthState.health : null;
-  const auth = useSupabaseAuth(health?.auth?.enabled !== false);
+  const auth = useSupabaseAuth(healthState.kind === "loading" ? null : health?.auth?.enabled !== false);
 
   const resolvedTheme = resolveTheme(themePreference, systemTheme);
 
@@ -268,8 +271,7 @@ function AccountWorkspace({
   const [byokModalOpen, setByokModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   // Share B: local share_path updates (create/revoke) applied over server data; ack lives in memory only.
-  const [sharePathOverrides, setSharePathOverrides] = useState<Record<string, string | null>>({});
-  const [openedRunShare, setOpenedRunShare] = useState<{ runId: string; sharePath: string | null } | null>(null);
+  const [openedRunId, setOpenedRunId] = useState<string | null>(null);
   const [shareWarningAcknowledged, setShareWarningAcknowledged] = useState(false);
 
   const [devOptions, setDevOptions] = useState<DevOptionsDraft>(INITIAL_DEV_OPTIONS);
@@ -812,9 +814,7 @@ function AccountWorkspace({
     [notifyUser, t],
   );
 
-  const applySharePath = useCallback((runId: string, sharePath: string | null) => {
-    setSharePathOverrides((prev) => ({ ...prev, [runId]: sharePath }));
-  }, []);
+  const applySharePath = accountSync.updateRunSharePath;
 
   const shareErrorToast = useCallback(
     (error: unknown) => {
@@ -862,9 +862,6 @@ function AccountWorkspace({
     },
     [getAccountToken, applySharePath, notifyUser, shareErrorToast, t],
   );
-
-  const sharePathFor = (runId: string, fallback: string | null | undefined): string | null =>
-    runId in sharePathOverrides ? sharePathOverrides[runId] : (fallback ?? null);
 
   // Two-step Search / Retrieve (POST /api/retrieve)
   const handleSubmitSearch = useCallback(() => {
@@ -940,7 +937,7 @@ function AccountWorkspace({
         discoverScrollYRef.current = window.scrollY;
       }
       if (activeView !== "detail") setDetailOrigin(activeView === "saved" ? "saved" : "discover");
-      setOpenedRunShare(null);
+      setOpenedRunId(null);
 
       const request = buildArticleIdsBriefRequest({
         articleIds,
@@ -1158,7 +1155,7 @@ function AccountWorkspace({
     pendingArticleIdsVerifyRef.current = false;
     setStaleSelectionError(false);
     userSession.restoreRun(record);
-    setOpenedRunShare(null);
+    setOpenedRunId(null);
     setDetailOrigin("discover");
     setDetailTitle(`${record.profileName} (${record.runId})`);
     setIsDevOpen(false);
@@ -1175,7 +1172,7 @@ function AccountWorkspace({
       pendingArticleIdsVerifyRef.current = false;
       setStaleSelectionError(false);
       userSession.restoreBriefResult(detail, defaultEngineLabel);
-      setOpenedRunShare({ runId: detail.run_id, sharePath: detail.share_path ?? null });
+      setOpenedRunId(detail.run_id);
       setDetailOrigin("discover");
       setDetailTitle(`${detail.profile.name} (${detail.run_id})`);
       setActiveView("detail");
@@ -1188,19 +1185,12 @@ function AccountWorkspace({
 
   // Owned shareable run in the detail view: opened from history, or this tab's finished
   // signed-in, verified user-workspace stream (API_CONTRACT §16.4).
-  const ownedRun = !isSignedIn || !displayedResult || !displayedResult.verified
-    ? null
-    : openedRunShare?.runId === displayedResult.run_id
-      ? openedRunShare
-      : runState.phase === "completed" && displayedResult.workspace === "user"
-        ? {
-            runId: displayedResult.run_id,
-            sharePath: accountSync.serverRuns.find((run) => run.run_id === displayedResult.run_id)?.share_path ?? null,
-          }
-        : null;
-  const serverRunsWithShare = accountSync.serverRuns.map((run) =>
-    run.run_id in sharePathOverrides ? { ...run, share_path: sharePathOverrides[run.run_id] } : run,
-  );
+  const ownedRunId = isSignedIn && displayedResult?.verified && (
+    openedRunId === displayedResult.run_id || (runState.phase === "completed" && displayedResult.workspace === "user")
+  ) ? displayedResult.run_id : null;
+  const serverRunsWithShare = accountSync.serverRuns.map((run) => ({
+    ...run, share_path: accountSync.runSharePaths.get(run.run_id) ?? null,
+  }));
   const shareControlProps = {
     warningAcknowledged: shareWarningAcknowledged,
     onAcknowledgeWarning: () => setShareWarningAcknowledged(true),
@@ -1500,10 +1490,10 @@ function AccountWorkspace({
                       canRetry={lastVerifyRef.current !== null && !serverAiUnavailable}
                       backLabel={detailOrigin === "saved" ? t("detail.backToSaved") : undefined}
                       savedIds={saved.savedIds}
-                      ownedShare={ownedRun ? {
+                      ownedShare={ownedRunId ? {
                         ...shareControlProps,
-                        runId: ownedRun.runId,
-                        sharePath: sharePathFor(ownedRun.runId, ownedRun.sharePath),
+                        runId: ownedRunId,
+                        sharePath: accountSync.runSharePaths.get(ownedRunId) ?? null,
                       } : null}
                       onToggleSaveSource={saved.toggleSave}
                       onShareSource={handleShareArticle}

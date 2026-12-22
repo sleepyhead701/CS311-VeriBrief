@@ -2,18 +2,20 @@
 
 import re
 import secrets
+from collections.abc import Sequence
 from datetime import datetime
 
-from veribrief.core.models import DigestRun, ProfileSnapshot, Record, public_run
+from veribrief.core.models import Article, DigestRun, ProfileSnapshot, Record, public_run
 from veribrief.storage.base import Repository
 
-from ._result import brief_result, history_run_mode
+from ._result import brief_result, history_run_mode, publish
 from .accounts import require_owned_run, run_not_found, share_path
 from .dto import BriefResult
 from .errors import SHARE_NOT_FOUND, ValidationError, WorkbenchError
 
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{32}")
 _PUBLIC_METRICS = ("supported_claims", "contradicted_claims", "duration_ms")
+_BACKGROUND_FIELDS = {"id", "title", "url", "published_at", "excerpt"}
 
 
 class ShareLink(Record):
@@ -38,15 +40,21 @@ def _scrub_run(run: DigestRun) -> DigestRun:
     snapshot.llm_provider_host = None
     snapshot.llm_model = None
     snapshot.error = None
-    snapshot.metrics = {key: snapshot.metrics[key] for key in _PUBLIC_METRICS if key in snapshot.metrics}
+    snapshot.metrics = {
+        key: value for key in _PUBLIC_METRICS if type(value := snapshot.metrics.get(key)) in (int, float)
+    }
     for item in snapshot.items:
         item.ranking_reason = ""
         item.matched_keywords = []
+        item.background = [
+            {key: value for key, value in entry.items() if key in _BACKGROUND_FIELDS and isinstance(value, str)}
+            for entry in item.background
+        ]
     return snapshot
 
 
-def share_payload(run: DigestRun) -> dict:
-    snapshot = _scrub_run(run).model_dump(
+def share_payload(run: DigestRun, articles: Sequence[Article]) -> dict:
+    snapshot = _scrub_run(publish(run, articles, allow_expired=True)).model_dump(
         mode="json", exclude={"profile": {"excluded_topics", "description", "filters"}},
     )
     return {"version": 1, "run_mode": history_run_mode(run), "run": snapshot}
@@ -60,7 +68,8 @@ def create(repository: Repository, run_id: str) -> tuple[ShareLink, bool]:
     created = False
     if share is None:
         try:
-            share, created = repository.create_share(run_id, secrets.token_urlsafe(24), share_payload(run))
+            payload = share_payload(run, repository.articles("live"))
+            share, created = repository.create_share(run_id, secrets.token_urlsafe(24), payload)
         except LookupError:
             raise run_not_found() from None
     return ShareLink(token=share.token, path=share_path(share.token), created_at=share.created_at), created
@@ -78,8 +87,12 @@ def public_result(repository: Repository, token: str) -> BriefResult:
     run_mode = payload.get("run_mode")
     if run_mode not in ("local", "byok"):
         raise not_found()
+    raw_run = payload.get("run")
+    options = raw_run.get("options") if isinstance(raw_run, dict) else None
+    if not isinstance(options, dict) or options.get("verify") is not True:
+        raise not_found()
     try:
-        run = DigestRun.model_validate(payload.get("run"))
+        run = DigestRun.model_validate(raw_run)
     except (TypeError, ValidationError):
         raise not_found() from None
     if not _shareable(run):

@@ -8,6 +8,7 @@ import { formatCount, formatDateTime, sourceOverflowMessage } from "../lib/messa
 import type { FollowedSource } from "../lib/presets.ts";
 import { MAX_WEB_SOURCES, inferCustomSourceKind } from "../lib/requestBuilder.ts";
 import { validateWebUrl } from "../lib/urls.ts";
+import type { UrlValidationError } from "../lib/urls.ts";
 import { SlidingTabs } from "./SlidingTabs.tsx";
 
 type FeedCatFilter = "all" | "ai" | "infra";
@@ -51,7 +52,7 @@ export function SourcesView({
   const { lang, t } = useI18n();
   const [category, setCategory] = useState<FeedCatFilter>("all");
   const [urlInput, setUrlInput] = useState("");
-  const [urlError, setUrlError] = useState<string | null>(null);
+  const [urlError, setUrlError] = useState<UrlValidationError | null>(null);
   const [coverageBySource, setCoverageBySource] = useState<ReadonlyMap<string, SourceCoverage> | null>(null);
 
   useEffect(() => {
@@ -94,11 +95,11 @@ export function SourcesView({
     }
     const parsed = new URL(raw);
     if (PRIVATE_HOST_RE.test(parsed.hostname)) {
-      setUrlError(t("sources.privateHostError"));
+      setUrlError({ key: "sources.privateHostError" });
       return;
     }
     if (sources.some((s) => s.locator.toLowerCase() === raw.toLowerCase())) {
-      setUrlError(t("sources.duplicateError"));
+      setUrlError({ key: "sources.duplicateError" });
       return;
     }
 
@@ -142,7 +143,7 @@ export function SourcesView({
           </p>
         </div>
 
-        <form className="subscribe-form" onSubmit={handleSubscribe} data-testid="add-source-form">
+        <form noValidate className="subscribe-form" onSubmit={handleSubscribe} data-testid="add-source-form">
           <input
             type="url"
             className="glass-input"
@@ -168,7 +169,7 @@ export function SourcesView({
 
         {urlError && (
           <p role="alert" data-testid="custom-source-error" className="probe-result err">
-            {urlError}
+            {t(urlError.key, urlError.params)}
           </p>
         )}
       </div>

@@ -82,7 +82,7 @@ export function SharedBriefView({ token }: SharedBriefViewProps) {
       <header className="topbar">
         <div className="topbar-inner">
           <div className="topbar-left">
-            <a href="/" className="shared-brand-link" data-testid="shared-brand-link">
+            <a href="/" className="shared-brand-link" data-testid="shared-brand-link" aria-label={t("share.publicBackHome")}>
               <span className="brand-mark" aria-hidden="true">
                 <ShieldCheck size={18} strokeWidth={2.1} />
               </span>

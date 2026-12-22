@@ -30,11 +30,21 @@ export function ShareLinkControls({
   const [busy, setBusy] = useState<"creating" | "revoking" | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [finishedAction, setFinishedAction] = useState<"create" | "revoke" | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
+  const revokeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const proceedBtnRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (!finishedAction || busy) return;
+    const target = !sharePath ? triggerRef : finishedAction === "create" ? copyRef : revokeRef;
+    target.current?.focus();
+    setFinishedAction(null);
+  }, [busy, finishedAction, sharePath]);
 
   useEffect(() => {
     if (confirmOpen) {
@@ -104,6 +114,7 @@ export function ShareLinkControls({
       await onCreateShare(runId);
     } finally {
       setBusy(null);
+      setFinishedAction("create");
     }
   };
 
@@ -146,6 +157,7 @@ export function ShareLinkControls({
       await onRevokeShare(runId);
     } finally {
       setBusy(null);
+      setFinishedAction("revoke");
     }
   };
 
@@ -162,8 +174,9 @@ export function ShareLinkControls({
         </span>
         <div className="share-link-actions">
           <button
+            ref={copyRef}
             type="button"
-            className="btn btn-sm"
+            className="btn btn-sm btn-touch"
             data-testid={`share-copy-${runId}`}
             disabled={busy !== null}
             onClick={() => void handleCopy()}
@@ -172,8 +185,9 @@ export function ShareLinkControls({
             <span>{copied ? t("share.copiedLink") : t("share.copyLink")}</span>
           </button>
           <button
+            ref={revokeRef}
             type="button"
-            className="btn btn-sm btn-danger"
+            className="btn btn-sm btn-danger btn-touch"
             data-testid={`share-revoke-${runId}`}
             disabled={busy !== null}
             onClick={() => void handleRevoke()}
@@ -195,7 +209,7 @@ export function ShareLinkControls({
       <button
         ref={triggerRef}
         type="button"
-        className="btn btn-sm"
+        className="btn btn-sm btn-touch"
         data-testid={`share-create-${runId}`}
         disabled={busy !== null}
         aria-busy={busy === "creating"}
@@ -240,7 +254,7 @@ export function ShareLinkControls({
               </h2>
               <button
                 type="button"
-                className="btn btn-sm btn-ghost"
+                className="btn btn-sm btn-ghost btn-touch"
                 aria-label={t("common.close")}
                 onClick={() => setConfirmOpen(false)}
               >
@@ -256,7 +270,7 @@ export function ShareLinkControls({
             <div className="article-meta-row" style={{ justifyContent: "flex-end" }}>
               <button
                 type="button"
-                className="btn btn-sm btn-ghost"
+                className="btn btn-sm btn-ghost btn-touch"
                 data-testid={`share-confirm-cancel-${runId}`}
                 onClick={() => setConfirmOpen(false)}
               >
@@ -265,7 +279,7 @@ export function ShareLinkControls({
               <button
                 ref={proceedBtnRef}
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary btn-sm btn-touch"
                 data-testid={`share-confirm-proceed-${runId}`}
                 onClick={handleConfirmProceed}
               >

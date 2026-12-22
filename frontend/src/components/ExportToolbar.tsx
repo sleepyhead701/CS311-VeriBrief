@@ -105,7 +105,7 @@ export function ExportToolbar({ result, hideShare = false, onNotify }: ExportToo
         <>
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-sm btn-touch"
             data-testid="export-share-btn"
             disabled={!exportEnabled}
             aria-label={t("share.briefAria")}

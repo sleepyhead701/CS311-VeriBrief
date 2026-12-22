@@ -4,12 +4,17 @@ import type { RunSummary, SavedArticle } from "../../src/api/types.ts";
 import { health, makeDiscoverCards, makeResult, sseForResult } from "../fixtures.ts";
 import {
   defaultCorpusStats,
+  expectCleanCallback,
+  expectContrast,
   expectMobileTargets,
+  fixtureAuthCode,
   gotoWorkbench,
   mockDiscover,
   mockHealth,
   openMobileRail,
+  pkceSession,
   railClick,
+  seedPkceVerifier,
   usePageChecks,
 } from "./workbench.ts";
 
@@ -35,17 +40,26 @@ async function stubClipboard(page: Page) {
 
 const copiedTexts = (page: Page) => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
 
-async function mockSignedIn(page: Page, appURL: string) {
+async function mockSignedIn(page: Page, appURL: string, onExchange = () => {}) {
+  await seedPkceVerifier(page);
+  const account = { id: "21f800cb-bdfa-4a74-a4fa-c0de07653b43", email: "p9@example.invalid", accessToken };
   await page.route("https://wave2.invalid/**", (route) => {
     const request = route.request();
+    const url = new URL(request.url());
     const headers = {
       "access-control-allow-origin": appURL,
       "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version",
       "access-control-allow-methods": "GET, POST, OPTIONS",
     };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    if (new URL(request.url()).pathname === "/auth/v1/user") {
-      return route.fulfill({ json: { id: "21f800cb-bdfa-4a74-a4fa-c0de07653b43", email: "p9@example.invalid" }, headers });
+    if (url.pathname === "/auth/v1/token") {
+      expect(url.searchParams.get("grant_type")).toBe("pkce");
+      expect(Boolean(request.postDataJSON()?.code_verifier)).toBe(true);
+      onExchange();
+      return route.fulfill({ json: pkceSession(account, "phase9-refresh-fixture"), headers });
+    }
+    if (url.pathname === "/auth/v1/user") {
+      return route.fulfill({ json: { id: account.id, email: account.email }, headers });
     }
     return route.fulfill({ status: 404, json: {}, headers });
   });
@@ -57,10 +71,80 @@ async function mockSignedIn(page: Page, appURL: string) {
 }
 
 function magicLink() {
-  return `/#${new URLSearchParams({
-    access_token: accessToken, refresh_token: "phase9-refresh-fixture",
-    expires_in: "3600", token_type: "bearer", type: "magiclink",
-  })}`;
+  return `/?code=${fixtureAuthCode}`;
+}
+
+for (const provider of ["google", "azure"]) {
+  test(`${provider} PKCE callback keeps browser history free of credential parameters`, async ({ page, baseURL }) => {
+    let exchanges = 0;
+    await mockSignedIn(page, baseURL!, () => { exchanges++; });
+    await page.route("**/api/me/saved", (route) => route.fulfill({ json: { items: [] } }));
+    await page.route("**/api/me/runs?*", (route) => route.fulfill({ json: { items: [], next_cursor: null } }));
+    await page.route("https://wave2.invalid/auth/v1/authorize?*", async (route) => {
+      const url = new URL(route.request().url());
+      expect(url.searchParams.get("provider")).toBe(provider);
+      expect(url.searchParams.get("code_challenge_method")?.toLowerCase()).toBe("s256");
+      const callback = new URL(url.searchParams.get("redirect_to") ?? "");
+      callback.searchParams.set("code", "fixture-oauth-code");
+      callback.searchParams.set("keep", "1");
+      callback.hash = "section";
+      await route.fulfill({ status: 302, headers: { location: callback.href } });
+    });
+    await page.goto("/?before=1");
+    await railClick(page, "rail-auth-btn");
+    await page.getByTestId(`auth-oauth-${provider}`).click();
+    await page.waitForURL((url) => url.searchParams.has("keep"));
+    await expectCleanCallback(page);
+    await openMobileRail(page);
+    await expect(page.getByTestId("rail-account-btn")).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("#section");
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.endsWith("-code-verifier")))).toEqual([]);
+    await page.goBack();
+    await expectCleanCallback(page);
+    expect(new URL(page.url()).searchParams.has("before")).toBe(true);
+    await page.goForward();
+    await expectCleanCallback(page);
+    expect(new URL(page.url()).searchParams.has("keep")).toBe(true);
+    expect(exchanges).toBe(1);
+  });
+}
+
+test("failed callback opens the localized dialog and scrubs only auth parameters", async ({ page, baseURL }) => {
+  await mockSignedIn(page, baseURL!, () => { throw new Error("Unexpected token exchange"); });
+  await page.goto("/?keep=1&error=access_denied&error_description=fixture-description#tab=one");
+  await expect(page.getByTestId("auth-error")).toContainText("Bạn đã hủy");
+  await expectCleanCallback(page);
+  await expect(page).toHaveURL(/\/\?keep=1#tab=one$/);
+});
+
+test("source validation follows the selected UI language", async ({ page }) => {
+  await mockHealth(page);
+  await page.goto("/");
+  await railClick(page, "rail-nav-sources");
+  await page.getByTestId("custom-source-url-input").fill("malformed-url");
+  await page.getByTestId("add-source-submit-btn").click();
+  const error = page.getByTestId("custom-source-error");
+  await expect(error).toHaveText("URL phải là địa chỉ http:// hoặc https:// hợp lệ.");
+  await openMobileRail(page);
+  await page.getByTestId("lang-btn-en").click();
+  await expect(error).toHaveText("Enter a valid http:// or https:// URL.");
+});
+
+for (const path of ["/", `/s/${shareToken}`]) {
+  test(`scrubs callback parameters at ${path === "/" ? "the auth-disabled app" : "a shared brief"}`, async ({ page }) => {
+    await mockHealth(page);
+    await page.route(`**/api/share/${shareToken}`, (route) => route.fulfill({ json: result }));
+    await page.route("https://wave2.invalid/**", () => { throw new Error("Unexpected auth request"); });
+    await page.goto(`${path}?keep=1&code=fixture-unused#tab=one&access_token=fixture&refresh_token=fixture&provider_token=fixture`);
+    await expectCleanCallback(page);
+    expect(new URL(page.url()).pathname).toBe(path);
+    expect(new URL(page.url()).search).toBe("?keep=1");
+    expect(new URL(page.url()).hash).toBe("#tab=one");
+    if (path !== "/") {
+      await expect(page.getByTestId("shared-brand-link")).toHaveAccessibleName("Về trang chủ VeriBrief");
+      await expect(page.getByTestId("left-rail")).toHaveCount(0);
+    }
+  });
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -110,6 +194,11 @@ for (const theme of ["light", "dark"] as const) {
       await page.route(`**/api/share/${shareToken}`, (route) => route.fulfill({ json: result }));
       await page.emulateMedia({ colorScheme: theme });
       await page.goto(`/s/${shareToken}`);
+      const language = page.getByTestId("shared-lang-toggle");
+      const size = await language.boundingBox();
+      expect(size?.height).toBeGreaterThanOrEqual(44);
+      expect(size?.width).toBeGreaterThanOrEqual(44);
+      await expectContrast(language, null, true);
       await expect(page.getByTestId("shared-brief-banner")).toContainText("Bản tin được chia sẻ · chỉ đọc");
       await expect(page.getByTestId("split-workbench")).toBeVisible();
       await expect(page.getByTestId("export-download-json")).toBeVisible();
@@ -212,6 +301,7 @@ test("share B: create with warning, copy and revoke a link from history; state s
   await mockSignedIn(page, baseURL!);
   await page.route("**/api/me/saved", (route) => route.fulfill({ json: { items: [] } }));
   let sharePath: string | null = null;
+  let rejectRevoke = false;
   const run: () => RunSummary = () => ({
     run_id: result.run_id, created_at: result.created_at, status: "completed",
     supported_count: 2, contradicted_count: 1, share_path: sharePath,
@@ -225,28 +315,43 @@ test("share B: create with warning, copy and revoke a link from history; state s
       sharePath = `/s/${shareToken}`;
       return route.fulfill({ status: 201, json: { token: shareToken, path: sharePath, created_at: "2026-12-21T03:15:09Z" } });
     }
+    if (rejectRevoke) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Missing" } } });
     sharePath = null;
     return route.fulfill({ status: 204 });
   });
   await page.goto(magicLink());
   await railClick(page, "rail-nav-profile");
   await page.getByTestId("profile-tab-history").click();
-  await page.getByTestId(`share-create-${result.run_id}`).click();
+  const create = page.getByTestId(`share-create-${result.run_id}`);
+  const createSize = await create.boundingBox();
+  expect(createSize?.height).toBeGreaterThanOrEqual(44);
+  expect(createSize?.width).toBeGreaterThanOrEqual(44);
+  await expectContrast(create, null, true);
+  await create.click();
   const dialog = page.getByTestId(`share-confirm-dialog-${result.run_id}`);
   await expect(dialog).toContainText("kể cả văn bản bạn dán hoặc tải lên");
   await page.getByTestId(`share-confirm-proceed-${result.run_id}`).click();
   const url = page.getByTestId(`share-url-${result.run_id}`);
   await expect(url).toHaveText(`${baseURL}/s/${shareToken}`);
-  await page.getByTestId(`share-copy-${result.run_id}`).click();
+  const copy = page.getByTestId(`share-copy-${result.run_id}`);
+  await expect(copy).toBeFocused();
+  await copy.click();
   expect(await copiedTexts(page)).toEqual([`${baseURL}/s/${shareToken}`]);
-  if (page.viewportSize()!.width <= 390) await expectMobileTargets(page.getByTestId(`share-panel-${result.run_id}`));
+  await expectMobileTargets(page.getByTestId(`share-panel-${result.run_id}`));
+  await expectContrast(copy, null, true);
 
   await page.reload();
   await railClick(page, "rail-nav-profile");
   await page.getByTestId("profile-tab-history").click();
   await expect(page.getByTestId(`share-url-${result.run_id}`)).toBeVisible();
-  await page.getByTestId(`share-revoke-${result.run_id}`).click();
-  await expect(page.getByTestId(`share-create-${result.run_id}`)).toBeVisible();
+  const revoke = page.getByTestId(`share-revoke-${result.run_id}`);
+  rejectRevoke = true;
+  await revoke.click();
+  await expect(revoke).toBeEnabled();
+  await expect(revoke).toBeFocused();
+  rejectRevoke = false;
+  await revoke.click();
+  await expect(create).toBeFocused();
   expect(sharePath).toBeNull();
 
   // The same controls appear in ArticleDetailView for the owned run opened from history.
@@ -256,6 +361,21 @@ test("share B: create with warning, copy and revoke a link from history; state s
   // The page reloaded above, so the in-memory warning acknowledgement is gone.
   await page.getByTestId(`share-confirm-proceed-${result.run_id}`).click();
   await expect(detailControls.getByTestId(`share-url-${result.run_id}`)).toHaveText(`${baseURL}/s/${shareToken}`);
+  await detailControls.getByTestId(`share-revoke-${result.run_id}`).click();
+  await expect(detailControls.getByTestId(`share-create-${result.run_id}`)).toBeFocused();
+
+  sharePath = `/s/${"B".repeat(32)}`;
+  await railClick(page, "rail-nav-profile");
+  await page.getByTestId("profile-tab-history").click();
+  await page.getByTestId("history-refresh-btn").click();
+  await expect(url).toHaveText(`${baseURL}${sharePath}`);
+
+  sharePath = `/s/${"C".repeat(32)}`;
+  await page.getByTestId(`server-history-restore-${result.run_id}`).click();
+  await expect(detailControls.getByTestId(`share-url-${result.run_id}`)).toHaveText(`${baseURL}${sharePath}`);
+  await railClick(page, "rail-nav-profile");
+  await page.getByTestId("profile-tab-history").click();
+  await expect(url).toHaveText(`${baseURL}${sharePath}`);
 });
 
 test("collapsed desktop rail toggles VI and EN with one button", async ({ page }) => {

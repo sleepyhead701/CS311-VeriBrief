@@ -4444,12 +4444,20 @@ html[data-mode="dev"] .sentence-row.is-contra-active .sentence-id-tag {
   align-items: center;
   gap: 8px;
   min-height: 44px;
+  min-width: 44px;
   color: var(--ink-primary);
   text-decoration: none;
 }
 
 .shared-lang-toggle {
   min-width: 44px;
+}
+
+:is(.btn-touch, .shared-shell .btn, .auth-oauth-btn, .lang-seg-btn, .lang-collapsed-btn, .icon-action-btn),
+:is(.btn-touch, .shared-shell .btn, .auth-oauth-btn, .lang-seg-btn, .lang-collapsed-btn, .icon-action-btn):hover:not(:disabled) {
+  min-width: 44px;
+  min-height: 44px;
+  border-color: var(--ink-muted);
 }
 
 .shared-readonly-banner {

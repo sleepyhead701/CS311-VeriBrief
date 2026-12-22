@@ -349,6 +349,9 @@ export const en: Record<keyof typeof vi, string> = {
   "sources.privateHostError":
     "SafeFetcher does not allow following private network or localhost addresses.",
   "sources.duplicateError": "This source is already in your followed list.",
+  "sources.urlEmpty": "Enter a URL.",
+  "sources.urlTooLong": "The URL exceeds the {limit}-character limit.",
+  "sources.urlInvalid": "Enter a valid http:// or https:// URL.",
   "sources.maxActiveToast":
     "You can enable at most {limit} sources. Disable another source or wait for pending saves.",
   "sources.addedActiveToast": "Added source “{name}” to your followed list.",
