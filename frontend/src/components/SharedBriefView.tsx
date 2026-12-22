@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, Eye, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Eye, RefreshCw, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, getSharedBrief } from "../api/client.ts";
 import { isAbortError } from "../api/sse.ts";
@@ -187,6 +187,18 @@ export function SharedBriefView({ token }: SharedBriefViewProps) {
                 onNotify={notify}
               />
             </>
+          )}
+          {(state.kind === "ready" || state.kind === "not_found") && (
+            <aside className="editorial-surface shared-cta-bar" data-testid="shared-brief-cta">
+              <div className="shared-cta-copy">
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span>{t("share.publicCtaLead")}</span>
+              </div>
+              <a href="/" className="btn btn-primary btn-sm" data-testid="shared-brief-cta-link">
+                <span>{t("share.publicCtaAction")}</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </a>
+            </aside>
           )}
         </main>
       </div>

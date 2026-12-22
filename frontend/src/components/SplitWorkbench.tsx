@@ -14,6 +14,7 @@ type MobilePane = "digest" | "source";
 interface SplitWorkbenchProps {
   result: BriefResult;
   readOnly?: boolean;
+  selectEvidenceFromClaim?: boolean;
   savedIds?: ReadonlySet<string>;
   onToggleSaveSource?: (article: SaveableArticle) => void;
   onShareSource?: (article: { title: string; url: string | null }) => void;
@@ -30,6 +31,7 @@ function inferOrigin(url: string, sourceOrigin: OriginType | null | undefined): 
 export function SplitWorkbench({
   result,
   readOnly = false,
+  selectEvidenceFromClaim,
   savedIds,
   onToggleSaveSource,
   onShareSource,
@@ -182,6 +184,7 @@ export function SplitWorkbench({
                   item={item}
                   originType={origin}
                   verifiedRun={result.verified}
+                  selectEvidenceFromClaim={selectEvidenceFromClaim}
                   activeCitation={activeCitation}
                   onSelectCitation={handleSelectCitation}
                 />

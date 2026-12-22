@@ -6,7 +6,6 @@ import {
   Cpu,
   History,
   LogIn,
-  Monitor,
   Moon,
   PanelLeftClose,
   Rss,
@@ -18,11 +17,12 @@ import {
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 import { useI18n } from "../lib/i18n.ts";
-import type { Lang, MessageKey } from "../lib/i18n.ts";
+import type { MessageKey } from "../lib/i18n.ts";
 import { getUserDefaultEngineLabel } from "../lib/llmProviders.ts";
-import { handleRovingTabKeyDown } from "../lib/rovingTab.ts";
 import type { AuthUser } from "../lib/supabaseAuth.ts";
 import type { ResolvedTheme, ThemePreference } from "../lib/theme.ts";
+import { LangSwitcher } from "./LangSwitcher.tsx";
+import { ThemeSwitcher } from "./ThemeSwitcher.tsx";
 
 export type UserNavTab = "discover" | "saved" | "sources" | "profile";
 
@@ -65,11 +65,6 @@ const NAV_ITEMS: ReadonlyArray<{
   { id: "saved", labelKey: "rail.saved", testId: "rail-nav-saved" },
   { id: "sources", labelKey: "rail.sources", testId: "rail-nav-sources" },
   { id: "profile", labelKey: "rail.profile", testId: "rail-nav-profile" },
-];
-
-const LANG_OPTIONS: ReadonlyArray<{ code: Lang; labelKey: MessageKey; ariaKey: MessageKey }> = [
-  { code: "vi", labelKey: "lang.vi", ariaKey: "lang.viAria" },
-  { code: "en", labelKey: "lang.en", ariaKey: "lang.enAria" },
 ];
 
 export function LeftRail({
@@ -294,37 +289,7 @@ export function LeftRail({
         </div>
 
         {/* UI Language Switcher (VI | EN) */}
-        <div
-          className="lang-switcher"
-          role="radiogroup"
-          aria-label={t("lang.ariaLabel")}
-          data-testid="lang-switcher"
-        >
-          {LANG_OPTIONS.map((opt, index) => {
-            const checked = lang === opt.code;
-            return (
-              <button
-                key={opt.code}
-                type="button"
-                role="radio"
-                tabIndex={checked ? 0 : -1}
-                aria-checked={checked}
-                aria-label={t(opt.ariaKey)}
-                data-testid={`lang-btn-${opt.code}`}
-                className={`lang-seg-btn${checked ? " active" : ""}`}
-                onClick={() => setLang(opt.code)}
-                onKeyDown={(event) =>
-                  handleRovingTabKeyDown(event, index, LANG_OPTIONS.length, (nextIndex) => {
-                    const next = LANG_OPTIONS[nextIndex];
-                    if (next) setLang(next.code);
-                  })
-                }
-              >
-                {t(opt.labelKey)}
-              </button>
-            );
-          })}
-        </div>
+        <LangSwitcher />
 
         {/* Collapsed rail toggle for VI <-> EN */}
         <button
@@ -343,50 +308,11 @@ export function LeftRail({
         </button>
 
         {/* 3-State Editorial Theme Switcher */}
-        <div
-          className="theme-switcher"
-          role="group"
-          aria-label={t("rail.themeGroupAria")}
-          data-testid="theme-switcher"
-        >
-          <button
-            type="button"
-            className={`theme-seg-btn${themePreference === "light" ? " active" : ""}`}
-            data-testid="theme-btn-light"
-            aria-pressed={themePreference === "light"}
-            aria-label={t("rail.themeLightAria")}
-            disabled={isDevOpen}
-            onClick={() => onSelectThemePreference("light")}
-          >
-            <Sun size={14} aria-hidden="true" />
-            <span>{t("rail.themeLight")}</span>
-          </button>
-          <button
-            type="button"
-            className={`theme-seg-btn${themePreference === "dark" ? " active" : ""}`}
-            data-testid="theme-btn-dark"
-            aria-pressed={themePreference === "dark"}
-            aria-label={t("rail.themeDarkAria")}
-            disabled={isDevOpen}
-            onClick={() => onSelectThemePreference("dark")}
-          >
-            <Moon size={14} aria-hidden="true" />
-            <span>{t("rail.themeDark")}</span>
-          </button>
-          <button
-            type="button"
-            className={`theme-seg-btn${themePreference === "system" ? " active" : ""}`}
-            data-testid="theme-btn-system"
-            aria-pressed={themePreference === "system"}
-            aria-label={t("rail.themeSystemAria")}
-            title={t("rail.themeSystemFull")}
-            disabled={isDevOpen}
-            onClick={() => onSelectThemePreference("system")}
-          >
-            <Monitor size={14} aria-hidden="true" />
-            <span>{t("rail.themeSystem")}</span>
-          </button>
-        </div>
+        <ThemeSwitcher
+          themePreference={themePreference}
+          onSelectThemePreference={onSelectThemePreference}
+          disabled={isDevOpen}
+        />
 
         {/* Collapsed rail icon fallback for theme */}
         <button

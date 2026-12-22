@@ -1,8 +1,8 @@
 import { File as NodeFile } from "node:buffer";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../src/App.tsx";
 import type { BriefRequest, HealthLlm } from "../src/api/types.ts";
+import { renderLocalWorkspace } from "./appTestHelpers.tsx";
 import {
   configuredStudioLlm,
   encodeFrames,
@@ -110,7 +110,7 @@ it("renders bilingual cluster labels as text and supports results without cluste
   bilingual.matched_clusters = ["ml", "<b>học máy</b>"];
   bilingual.matched_keywords = ["ml", "học máy", "machine learning"];
   mockApi(false, () => new Response(sseForResult(result)));
-  render(<App />);
+  await renderLocalWorkspace();
 
   await submit();
   const clusters = screen.getByTestId(`matched-clusters-${bilingual.id}`);
@@ -135,7 +135,7 @@ it("sends the in-memory BYOK values only until Xóa khóa is used", async () => 
   const key = "fixture-key-for-test-only";
   const baseUrl = "https://example.com/v1";
   const model = "fixture-model";
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   openByok();
   fireEvent.change(screen.getByTestId("byok-api-key-input"), { target: { value: key } });
@@ -174,7 +174,7 @@ it("sends the in-memory BYOK values only until Xóa khóa is used", async () => 
 it("keeps the BYOK key out of the HTML attribute throughout the dialog lifecycle (FE-01)", async () => {
   mockApi(true);
   const marker = "fixture-key-for-test-only";
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   const input = () => screen.getByTestId("byok-api-key-input") as HTMLInputElement;
   openByok();
@@ -199,7 +199,7 @@ it("keeps the BYOK key out of the HTML attribute throughout the dialog lifecycle
 
 it("omits Studio overrides and BYOK headers when returning to the User UI", async () => {
   const { runs } = mockApi(true, undefined, configuredStudioLlm);
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   fireEvent.change(screen.getByTestId("dev-provider-select"), { target: { value: "openai" } });
   click("dev-model-preset-gpt-4.1");
@@ -221,7 +221,7 @@ it("omits Studio overrides and BYOK headers when returning to the User UI", asyn
 
 it("explains an unavailable server AI and disables verification", async () => {
   const { runs } = mockApi(false, undefined, { server_ai: false });
-  render(<App />);
+  await renderLocalWorkspace();
   expect((await screen.findByTestId("server-ai-unavailable-notice")).textContent)
     .toContain("AI máy chủ chưa được cấu hình");
   const verifyBtn = await screen.findByTestId<HTMLButtonElement>("discover-verify-a_disc_1");
@@ -233,7 +233,7 @@ it("explains an unavailable server AI and disables verification", async () => {
 
 it.each([false, true])("reports premature SSE EOF (result present: %s)", async (withResult) => {
   mockApi(false, () => new Response(runningSse() + (withResult ? encodeFrames([["result", makeResult()]]) : "")));
-  render(<App />);
+  await renderLocalWorkspace();
   await verifyFirstDiscoverCard();
   expect((await screen.findByTestId("error-banner")).textContent).toContain("Luồng kiểm chứng kết thúc");
   expect(screen.queryByTestId("export-copy-md")).toBeNull();
@@ -247,7 +247,7 @@ it.each(["failed", "cancelled"] as const)("preserves %s done despite trailing re
     ["result", makeResult()],
     ["done", { status: "completed", duration_ms: 40 }],
   ])));
-  render(<App />);
+  await renderLocalWorkspace();
   await verifyFirstDiscoverCard();
   await screen.findByTestId(status === "failed" ? "error-banner" : "cancelled-banner");
   expect(screen.queryByTestId("export-copy-md")).toBeNull();
@@ -260,7 +260,7 @@ it("rejects completed done when the only result follows it", async () => {
     ["done", { status: "completed", duration_ms: 30 }],
     ["result", makeResult()],
   ])));
-  render(<App />);
+  await renderLocalWorkspace();
   await verifyFirstDiscoverCard();
   expect((await screen.findByTestId("error-banner")).textContent).toContain("Luồng kiểm chứng kết thúc");
   expect(screen.queryByTestId("export-copy-md")).toBeNull();
@@ -279,7 +279,7 @@ it("keeps export and annotations unavailable until a successful done arrives", a
     },
   });
   const { fetchMock } = mockApi(true, () => new Response(body));
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   click("dev-quick-run-btn");
   await waitFor(() => expect(screen.getByTestId("step-verifier").dataset.status).toBe("running"));
@@ -301,7 +301,7 @@ it("ends active steps when the stream transport fails", async () => {
     },
   });
   mockApi(false, () => new Response(body));
-  render(<App />);
+  await renderLocalWorkspace();
   await verifyFirstDiscoverCard();
   await waitFor(() => expect(screen.getByTestId("step-verifier").dataset.status).toBe("running"));
   disconnect();
@@ -336,7 +336,7 @@ describe("upload", () => {
 
   it("uses the request's file_field names and supplies MIME for a typeless Markdown file", async () => {
     const { runs } = mockApi(true);
-    render(<App />);
+    await renderLocalWorkspace();
     const md = new File([pasteText], "brief.md");
     expect(md.type).toBe("");
     await selectFiles([new File([pasteText], "brief.txt", { type: "text/plain" }), md]);
@@ -367,7 +367,7 @@ describe("upload", () => {
       message: /vượt quá giới hạn 1 MB mỗi tệp/ },
   ])("rejects a file with $name before fetch", async ({ files, message }) => {
     const { runs } = mockApi(true);
-    render(<App />);
+    await renderLocalWorkspace();
     await selectFiles(files);
     expect(screen.getByText(message)).toBeTruthy();
     click("dev-submit-inputs-btn");
@@ -377,7 +377,7 @@ describe("upload", () => {
 
   it("accepts a file of exactly 1,000,000 bytes", async () => {
     const { runs } = mockApi(true);
-    render(<App />);
+    await renderLocalWorkspace();
     await selectFiles([new File([new Uint8Array(1_000_000)], "large.md")]);
     await submit("dev-submit-inputs-btn");
     expect(runs).toHaveBeenCalledTimes(1);
@@ -385,7 +385,7 @@ describe("upload", () => {
 
   it("explains when multipart overhead brings the whole request over 4 MB", async () => {
     const { runs } = mockApi(true);
-    render(<App />);
+    await renderLocalWorkspace();
     await selectFiles(Array.from({ length: 4 }, (_, i) => new File([new Uint8Array(1_000_000)], `tệp-${i}.txt`)));
     click("dev-submit-inputs-btn");
     expect((await screen.findByTestId("dev-error-banner")).textContent).toContain("4 MB toàn yêu cầu");
@@ -394,7 +394,7 @@ describe("upload", () => {
 
   it("rejects the eleventh file and uploads only the ten accepted files", async () => {
     const { runs } = mockApi(true);
-    render(<App />);
+    await renderLocalWorkspace();
     await selectFiles(Array.from({ length: 11 }, (_, index) => new File([pasteText], `brief-${index}.txt`)));
     expect(screen.getByText("Chỉ được tải tối đa 10 tệp trong một lần chạy.")).toBeTruthy();
     await submit("dev-submit-inputs-btn");
@@ -408,7 +408,7 @@ describe("upload", () => {
 
 it.each([false, true])("gates both dev panels when dev_mode is %s", async (devMode) => {
   const { fetchMock } = mockApi(devMode);
-  render(<App />);
+  await renderLocalWorkspace();
   await submit();
   if (devMode) {
     await openDev();
@@ -432,7 +432,7 @@ it.each([
   { maxRounds: 2, candidateK: 200 },
 ])("submits DTO endpoints max_rounds=$maxRounds and candidate_k=$candidateK", async ({ maxRounds, candidateK }) => {
   const { runs } = mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   const rounds = screen.getByTestId("dev-max-rounds-input") as HTMLInputElement;
   const candidates = screen.getByTestId("dev-candidate-k-input") as HTMLInputElement;
@@ -453,7 +453,7 @@ it.each([
   const bad = corrupt(successfulSse());
   expect(bad).not.toBe(successfulSse());
   mockApi(false, () => new Response(bad));
-  render(<App />);
+  await renderLocalWorkspace();
   await verifyFirstDiscoverCard();
   expect((await screen.findByTestId("error-banner")).textContent).toContain("Luồng kiểm chứng kết thúc");
   expectNoExports();
@@ -485,7 +485,7 @@ function openDevInputs() {
 
 it("keeps server provider and model overrides scoped to Studio quick runs", async () => {
   const { runs } = mockApi(true, undefined, configuredStudioLlm);
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   fireEvent.change(screen.getByTestId("dev-provider-select"), { target: { value: "openai" } });
   click("dev-model-preset-gpt-4.1");
@@ -509,7 +509,7 @@ it.each(["error", "abort", "invalid stream"] as const)(
       .mockImplementationOnce(() => new Response(successfulSse()))
       .mockImplementationOnce(replacement.response);
     mockApi(false, first);
-    render(<App />);
+    await renderLocalWorkspace();
     await submit();
     click("detail-back-btn");
     await verifyFirstDiscoverCard();
@@ -548,7 +548,7 @@ it.each(["verified", "verify-off", "in flight"] as const)(
     const { runs } = mockApi(true, vi.fn()
       .mockImplementationOnce(() => new Response(successfulSse()))
       .mockImplementationOnce(mode === "in flight" ? pending.response : () => new Response(body)));
-    render(<App />);
+    await renderLocalWorkspace();
     await submit();
     const userStatus = screen.getByTestId("stepper-status-text").textContent;
     await openDev();
@@ -585,7 +585,7 @@ it("gates a previous Dev trace and annotations when starting another run (FE-22)
   const { fetchMock } = mockApi(true, vi.fn()
     .mockImplementationOnce(() => new Response(successfulSse()))
     .mockImplementationOnce(next.response));
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   await submit("dev-quick-run-btn");
   click("dev-tab-annotations");
@@ -601,7 +601,7 @@ it("gates a previous Dev trace and annotations when starting another run (FE-22)
 
 it("clears the selected Studio result on invalid submission but retains its history (FE-39)", async () => {
   const { runs } = mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   await submit("dev-quick-run-btn");
 
@@ -625,7 +625,7 @@ it("clears the selected Studio result on invalid submission but retains its hist
 it("uses the fixed Studio message for a server invalid_request and stale-selection recovery for User verify (FE-51)", async () => {
   const serverMessage = "Server validation details";
   mockApi(true, () => Response.json({ error: { code: "invalid_request", message: serverMessage } }, { status: 422 }));
-  render(<App />);
+  await renderLocalWorkspace();
   await verifyFirstDiscoverCard();
   const userBanner = await screen.findByTestId("error-banner");
   expect(userBanner.textContent).toContain("không còn hợp lệ hoặc đã hết hạn lưu trữ");
@@ -668,7 +668,7 @@ it.each(["draft", "post", "refresh"] as const)(
       return baseFetch(url, init);
     });
 
-    render(<App />);
+    await renderLocalWorkspace();
     await openDev();
     await submit("dev-quick-run-btn");
     click("dev-tab-annotations");
@@ -711,7 +711,7 @@ it("finishes loading the current annotations before allowing a save (FE-40)", as
   fetchMock.mockImplementation((url, init) =>
     url.startsWith("/api/dev/annotations?") ? initialList : baseFetch(url, init),
   );
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   await submit("dev-quick-run-btn");
   click("dev-tab-annotations");
@@ -723,7 +723,7 @@ it("finishes loading the current annotations before allowing a save (FE-40)", as
 
 it("directs the empty annotations panel to Studio runs (FE-48)", async () => {
   mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   click("dev-tab-annotations");
   const guidance = screen.getByTestId("dev-annotations-panel").textContent;
@@ -742,7 +742,7 @@ it.each(["queued", "late"] as const)(
     mockApi(true, vi.fn()
       .mockImplementationOnce(() => new Response(successfulSse()))
       .mockImplementationOnce(studioStream.response));
-    render(<App />);
+    await renderLocalWorkspace();
     await submit();
     await openDev();
     const live = screen.getByTestId("toast-host");
@@ -769,7 +769,7 @@ it("captures the BYOK model at submission and keeps it with the Studio run (FE-4
   const run = { ...makeResult(), run_mode: "byok" as const };
   const pending = pendingRun("");
   const { runs } = mockApi(true, pending.response);
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   openByok();
   fireEvent.change(screen.getByTestId("byok-api-key-input"), {
@@ -805,7 +805,7 @@ it("drops clipboard feedback when the selected run changes during the copy", asy
   vi.stubGlobal("navigator", Object.defineProperty(Object.create(navigator), "clipboard", {
     value: { writeText },
   }));
-  render(<App />);
+  await renderLocalWorkspace();
   await submit();
   click("export-copy-md");
   click("detail-back-btn");
@@ -817,7 +817,7 @@ it("drops clipboard feedback when the selected run changes during the copy", asy
 
 it("clears the Studio selection and keeps its record when raw input is invalid (FE-39)", async () => {
   const { runs } = mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   await submit("dev-quick-run-btn");
   click("dev-tab-inputs");
@@ -835,7 +835,7 @@ it.each([false, true])("restores the terminal steps and warnings (editor ran: %s
     .filter((frame) => !frame.includes('"node":"editor"') && !frame.includes('"node":"verifier","round":1'))
     .join("\n\n");
   mockApi(false, () => new Response(body));
-  render(<App />);
+  await renderLocalWorkspace();
   await submit();
   if (!screen.queryByTestId("step-editor")) click("stepper-toggle-btn");
   const editor = screen.getByTestId("step-editor");
@@ -860,7 +860,7 @@ it("keeps ADLC aggregates and individual durations, with version buttons as the 
     ...makeResult(), run_id: `run_adlc_${index}`,
   }).replace('"duration_ms":250', `"duration_ms":${duration}`));
   mockApi(true, () => new Response(streams.shift()));
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   await submit("dev-quick-run-btn");
   await submit("dev-quick-run-btn");
@@ -884,7 +884,7 @@ it("keeps ADLC aggregates and individual durations, with version buttons as the 
 
 it("keeps the Studio draft across tabs and clears it on reset and exit (FE-32)", async () => {
   mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
   await openDev();
   click("dev-tab-inputs");
   const input = (label: string | RegExp) => screen.getByLabelText<HTMLInputElement>(label);
@@ -946,7 +946,7 @@ it.each(["model", "api-key", "base-url", "mode"] as const)(
         })),
       }));
     }));
-    render(<App />);
+    await renderLocalWorkspace();
     await openDev();
     openByok();
     fireEvent.change(screen.getByTestId("byok-api-key-input"), { target: { value: "fixture-key-for-test-only" } });
@@ -971,7 +971,7 @@ it.each(["model", "api-key", "base-url", "mode"] as const)(
 
 it("keeps the collapsed AI status accessible and expands the rail for theme and Studio actions (FE-35)", async () => {
   mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
   await screen.findByTestId("dev-studio-btn");
   const shell = screen.getByTestId("app-shell");
 
@@ -996,7 +996,7 @@ it("keeps the collapsed AI status accessible and expands the rail for theme and 
 
 it("uses natural Vietnamese headings and explanations without SSRF or 0-based jargon in User UI and Dev Studio (FE-36)", async () => {
   mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
   await screen.findByTestId("dev-studio-btn");
 
   for (const nav of ["rail-nav-discover", "rail-nav-sources", "rail-nav-profile"] as const) {
@@ -1040,7 +1040,7 @@ it("uses natural Vietnamese headings and explanations without SSRF or 0-based ja
 
 it("sends article_ids from User UI and defaults InputComposer top_k to 5 with range 1-20", async () => {
   const { runs } = mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
   await submit();
   const userRequest = JSON.parse(String(runs.mock.calls[0][0].body)) as BriefRequest;
   expect(userRequest.article_ids).toEqual(["a_disc_1"]);
@@ -1097,7 +1097,7 @@ it("shows localized error_kind messaging in User UI and renders raw error_kind a
     .mockImplementationOnce(() => new Response(xssKindSse))
     .mockImplementationOnce(() => new Response(sseForResult(traceResult))));
 
-  render(<App />);
+  await renderLocalWorkspace();
   await verifyFirstDiscoverCard();
   const userBanner = await screen.findByTestId("error-banner");
   expect(userBanner.textContent).toContain("giới hạn tốc độ (429)");
@@ -1123,7 +1123,7 @@ it("shows localized error_kind messaging in User UI and renders raw error_kind a
 
 it("sends web.respect_robots: false from URL composer only when checked and never for followed feeds", async () => {
   const { runs } = mockApi(true);
-  render(<App />);
+  await renderLocalWorkspace();
 
   // Dev Studio quick run (followed feeds) never sends respect_robots
   await openDev();
@@ -1194,7 +1194,7 @@ it("shows no warning banner when corpus_miss/content_too_short are only in trace
       .mockImplementationOnce(() => new Response(sseForResult(zeroYieldResult))),
   );
 
-  render(<App />);
+  await renderLocalWorkspace();
   await submit();
   expect(screen.queryByTestId("stepper-warnings")).toBeNull();
 

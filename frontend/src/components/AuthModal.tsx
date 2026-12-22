@@ -10,8 +10,13 @@ import type {
   OAuthProvider,
 } from "../lib/supabaseAuth.ts";
 
+export type AuthModalMode = "signin" | "signup";
+
 interface AuthModalProps {
   open: boolean;
+  className?: string;
+  mode?: AuthModalMode;
+  onModeChange?: (mode: AuthModalMode) => void;
   user: AuthUser | null;
   oauthError?: OAuthErrorKey | null;
   onSendMagicLink: (email: string) => Promise<MagicLinkOutcome>;
@@ -50,6 +55,9 @@ function MicrosoftGlyph() {
 
 export function AuthModal({
   open,
+  className,
+  mode = "signin",
+  onModeChange,
   user,
   oauthError = null,
   onSendMagicLink,
@@ -61,12 +69,19 @@ export function AuthModal({
   fallbackFocusRef,
 }: AuthModalProps) {
   const { t } = useI18n();
+  const [internalMode, setInternalMode] = useState<AuthModalMode>(mode);
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [oauthPending, setOAuthPending] = useState<OAuthProvider | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentToEmail, setSentToEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    setInternalMode(mode);
+  }, [mode, open]);
+
+  const activeMode: AuthModalMode = onModeChange ? mode : internalMode;
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const googleBtnRef = useRef<HTMLButtonElement>(null);
@@ -152,6 +167,19 @@ export function AuthModal({
     onClose();
   };
 
+  const handleToggleMode = () => {
+    if (busy) return;
+    const nextMode: AuthModalMode = activeMode === "signin" ? "signup" : "signin";
+    setError(null);
+    setSentToEmail(null);
+    onClearOAuthError?.();
+    if (onModeChange) {
+      onModeChange(nextMode);
+    } else {
+      setInternalMode(nextMode);
+    }
+  };
+
   const handleOAuthClick = async (provider: OAuthProvider) => {
     if (user || busy || !onSignInWithOAuth) return;
     setError(null);
@@ -225,7 +253,7 @@ export function AuthModal({
   return (
     <dialog
       ref={dialogRef}
-      className="modal-dialog"
+      className={className ? `modal-dialog ${className}` : "modal-dialog"}
       aria-modal="true"
       aria-labelledby="auth-modal-title"
       data-testid="auth-modal"
@@ -252,10 +280,18 @@ export function AuthModal({
         <div className="article-meta-row">
           <div>
             <h2 className="source-doc-title" id="auth-modal-title">
-              {user ? t("auth.modalTitleSignedIn") : t("auth.modalTitleSignedOut")}
+              {user
+                ? t("auth.modalTitleSignedIn")
+                : activeMode === "signup"
+                  ? t("auth.modalTitleSignUp")
+                  : t("auth.modalTitleSignedOut")}
             </h2>
             <p className="feed-desc">
-              {user ? t("auth.modalDescSignedIn") : t("auth.modalDescSignedOut")}
+              {user
+                ? t("auth.modalDescSignedIn")
+                : activeMode === "signup"
+                  ? t("auth.modalDescSignUp")
+                  : t("auth.modalDescSignedOut")}
             </p>
           </div>
           <button
@@ -420,8 +456,29 @@ export function AuthModal({
                     ? t("auth.sending")
                     : sentToEmail
                       ? t("auth.resendLink")
-                      : t("auth.sendLink")}
+                      : activeMode === "signup"
+                        ? t("auth.sendSignUpLink")
+                        : t("auth.sendLink")}
                 </span>
+              </button>
+            </div>
+
+            <div className="auth-mode-switch" data-testid="auth-mode-switch">
+              <span>
+                {activeMode === "signup"
+                  ? t("auth.switchToSignInPrompt")
+                  : t("auth.switchToSignUpPrompt")}
+              </span>
+              <button
+                type="button"
+                className="auth-mode-switch-btn"
+                data-testid="auth-mode-toggle"
+                disabled={busy}
+                onClick={handleToggleMode}
+              >
+                {activeMode === "signup"
+                  ? t("auth.switchToSignInAction")
+                  : t("auth.switchToSignUpAction")}
               </button>
             </div>
           </div>

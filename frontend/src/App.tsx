@@ -1,5 +1,6 @@
 import { AlertTriangle, Menu, Search, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import {
   ApiError,
   createMyShare,
@@ -20,12 +21,15 @@ import type {
   ProfileFiltersInput,
   RetrieveHit,
 } from "./api/types.ts";
+import { AppSplash } from "./components/AppSplash.tsx";
 import { ArticleDetailView } from "./components/ArticleDetailView.tsx";
 import { AuthModal } from "./components/AuthModal.tsx";
+import type { AuthModalMode } from "./components/AuthModal.tsx";
 import { ByokModal } from "./components/ByokModal.tsx";
 import { DevStudio } from "./components/DevStudio.tsx";
 import { DiscoverView } from "./components/DiscoverView.tsx";
 import type { DiscoverFeedState } from "./components/DiscoverView.tsx";
+import { LandingPage } from "./components/LandingPage.tsx";
 import { LeftRail } from "./components/LeftRail.tsx";
 import type { UserNavTab } from "./components/LeftRail.tsx";
 import { PersonalizationDrawer } from "./components/PersonalizationDrawer.tsx";
@@ -134,8 +138,29 @@ function MainApp() {
   const [themePreference, setThemePrefState] = useState<ThemePreference>(readThemePreference);
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
   const [activeView, setActiveView] = useState<ActiveView>("discover");
+  const [localWorkspace, setLocalWorkspace] = useState(false);
+  const [devIdentity, setDevIdentity] = useState<number | null>(null);
+  const [landingAuthModal, setLandingAuthModal] = useState<{ open: boolean; mode: AuthModalMode }>({
+    open: false,
+    mode: "signin",
+  });
+  const [landingToasts, setLandingToasts] = useState<Array<{ id: number; message: string }>>([]);
+  const landingAuthOpenerRef = useRef<HTMLElement | null>(null);
+  const landingPrimaryCtaRef = useRef<HTMLButtonElement>(null);
+
   const health = healthState.kind === "ready" ? healthState.health : null;
   const auth = useSupabaseAuth(healthState.kind === "loading" ? null : health?.auth?.enabled !== false);
+  const isSignedIn = auth.status === "signed_in" && auth.user !== null;
+  const isLoadingGate = healthState.kind === "loading" || auth.status === "loading";
+  const showWorkspace = !isLoadingGate && (isSignedIn || (!auth.enabled && localWorkspace));
+  const isDevOpen = devIdentity === auth.identityGeneration;
+  const setIsDevOpen = useCallback<Dispatch<SetStateAction<boolean>>>((next) => {
+    setDevIdentity((previous) => {
+      const open = typeof next === "function" ? next(previous === auth.identityGeneration) : next;
+      return open ? auth.identityGeneration : null;
+    });
+  }, [auth.identityGeneration]);
+  const devModeActive = showWorkspace && health?.dev_mode === true && isDevOpen;
 
   const resolvedTheme = resolveTheme(themePreference, systemTheme);
 
@@ -144,11 +169,41 @@ function MainApp() {
     setThemePrefState(pref);
   }, []);
 
+  const notifyLanding = useCallback((message: string) => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setLandingToasts((prev) => [...prev.slice(-2), { id, message }]);
+    window.setTimeout(() => {
+      setLandingToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3400);
+  }, []);
+
+  const handleOpenLandingAuth = useCallback(
+    (mode: AuthModalMode, trigger?: HTMLElement | null) => {
+      if (!auth.enabled) return;
+      const rawTrigger =
+        trigger ??
+        (document.activeElement instanceof HTMLElement ? document.activeElement : null) ??
+        landingPrimaryCtaRef.current;
+      landingAuthOpenerRef.current = rawTrigger;
+      setLandingAuthModal({ open: true, mode });
+    },
+    [auth.enabled],
+  );
+
   useEffect(() => {
     return subscribeSystemTheme((next) => {
       setSystemTheme(next);
     });
   }, []);
+
+  // Sync html[data-theme], theme-color, and html[data-mode] across Splash, Landing, and Workspace (D6)
+  useEffect(() => {
+    applyResolvedTheme(resolvedTheme, devModeActive);
+  }, [resolvedTheme, devModeActive]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-mode", devModeActive ? "dev" : "user");
+  }, [devModeActive]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -168,17 +223,97 @@ function MainApp() {
     // Health is fetched once; the message keeps the language active at load time.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Reset navigation & local workspace flags when returning from Workspace to Landing (D5)
+  const prevShowWorkspaceRef = useRef(showWorkspace);
+  useEffect(() => {
+    if (prevShowWorkspaceRef.current && !showWorkspace) {
+      setActiveView("discover");
+      setLocalWorkspace(false);
+      setDevIdentity(null);
+    }
+    prevShowWorkspaceRef.current = showWorkspace;
+  }, [showWorkspace]);
+
+  // Close Landing auth modal when entering workspace or auth becomes disabled
+  useEffect(() => {
+    if ((showWorkspace || !auth.enabled) && landingAuthModal.open) {
+      setLandingAuthModal((prev) => ({ ...prev, open: false }));
+    }
+  }, [showWorkspace, auth.enabled, landingAuthModal.open]);
+
+  // Auto-open Landing auth modal when an OAuth redirect error lands on `/` while signed out
+  useEffect(() => {
+    if (!isLoadingGate && !showWorkspace && auth.enabled && auth.oauthError) {
+      landingAuthOpenerRef.current = landingPrimaryCtaRef.current;
+      setLandingAuthModal({ open: true, mode: "signin" });
+    }
+  }, [isLoadingGate, showWorkspace, auth.enabled, auth.oauthError]);
+
+  if (isLoadingGate) {
+    return <AppSplash />;
+  }
+
+  if (showWorkspace) {
+    return (
+      <AccountWorkspace
+        key={auth.identityGeneration}
+        auth={auth}
+        healthState={healthState}
+        themePreference={themePreference}
+        resolvedTheme={resolvedTheme}
+        isDevOpen={isDevOpen}
+        setIsDevOpen={setIsDevOpen}
+        onSelectThemePreference={handleSelectThemePreference}
+        activeView={activeView}
+        setActiveView={setActiveView}
+      />
+    );
+  }
+
   return (
-    <AccountWorkspace
-      key={auth.identityGeneration}
-      auth={auth}
-      healthState={healthState}
-      themePreference={themePreference}
-      resolvedTheme={resolvedTheme}
-      onSelectThemePreference={handleSelectThemePreference}
-      activeView={activeView}
-      setActiveView={setActiveView}
-    />
+    <>
+      <LandingPage
+        authEnabled={auth.enabled}
+        authModalOpen={landingAuthModal.open}
+        themePreference={themePreference}
+        primaryCtaRef={landingPrimaryCtaRef}
+        onSelectThemePreference={handleSelectThemePreference}
+        onOpenAuth={handleOpenLandingAuth}
+        onEnterLocalWorkspace={() => setLocalWorkspace(true)}
+        onNotify={notifyLanding}
+      />
+
+      {auth.enabled && (
+        <AuthModal
+          open={landingAuthModal.open}
+          className="landing-auth-dialog"
+          mode={landingAuthModal.mode}
+          onModeChange={(nextMode) =>
+            setLandingAuthModal((prev) => ({ ...prev, mode: nextMode }))
+          }
+          user={auth.user}
+          oauthError={auth.oauthError}
+          onSendMagicLink={auth.sendMagicLink}
+          onSignInWithOAuth={auth.signInWithOAuth}
+          onClearOAuthError={auth.clearOAuthError}
+          onSignOut={async () => {
+            await auth.signOut();
+          }}
+          onClose={() => setLandingAuthModal((prev) => ({ ...prev, open: false }))}
+          returnFocusRef={landingAuthOpenerRef}
+          fallbackFocusRef={landingPrimaryCtaRef}
+        />
+      )}
+
+      <div className="toast-host" aria-live="polite" data-testid="toast-host">
+        {auth.signOutNotice && <div className="toast-pill">{auth.signOutNotice}</div>}
+        {landingToasts.map((toast) => (
+          <div key={toast.id} className="toast-pill">
+            {toast.message}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -187,6 +322,8 @@ function AccountWorkspace({
   healthState,
   themePreference,
   resolvedTheme,
+  isDevOpen,
+  setIsDevOpen,
   onSelectThemePreference,
   activeView,
   setActiveView,
@@ -195,6 +332,8 @@ function AccountWorkspace({
   healthState: HealthState;
   themePreference: ThemePreference;
   resolvedTheme: ResolvedTheme;
+  isDevOpen: boolean;
+  setIsDevOpen: Dispatch<SetStateAction<boolean>>;
   onSelectThemePreference: (pref: ThemePreference) => void;
   activeView: ActiveView;
   setActiveView: (view: ActiveView) => void;
@@ -213,7 +352,6 @@ function AccountWorkspace({
       : false,
   );
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
-  const [isDevOpen, setIsDevOpen] = useState(false);
 
   // Profiles, Discover filters & server corpus sources
   const [profiles, setProfiles] = useState<UserProfile[]>(createInitialProfiles);
@@ -529,21 +667,12 @@ function AccountWorkspace({
     t,
   ]);
 
-  // Sync html[data-theme], theme-color, and html[data-mode]
-  useEffect(() => {
-    applyResolvedTheme(resolvedTheme, isDevOpen && devMode);
-  }, [resolvedTheme, isDevOpen, devMode]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-mode", isDevOpen && devMode ? "dev" : "user");
-  }, [isDevOpen, devMode]);
-
   // Force-exit Dev Studio if health reports dev_mode=false
   useEffect(() => {
     if (!devMode && isDevOpen) {
       setIsDevOpen(false);
     }
-  }, [devMode, isDevOpen]);
+  }, [devMode, isDevOpen, setIsDevOpen]);
 
   // Close BYOK modal if leaving Dev Studio
   useEffect(() => {

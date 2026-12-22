@@ -228,10 +228,13 @@ export const vi = {
     "Không thể hoàn tất đăng nhập. Vui lòng thử lại. Nếu đăng nhập qua email, hãy mở liên kết trong cùng trình duyệt bạn đã dùng để yêu cầu.",
   "auth.modalTitleSignedIn": "Tài khoản VeriBrief",
   "auth.modalTitleSignedOut": "Đăng nhập VeriBrief",
+  "auth.modalTitleSignUp": "Tạo tài khoản VeriBrief",
   "auth.modalDescSignedIn":
     "Hồ sơ quan tâm, nguồn theo dõi và lịch sử phiên đang được đồng bộ với tài khoản của bạn.",
   "auth.modalDescSignedOut":
     "Tiếp tục với Google, Microsoft hoặc nhận liên kết đăng nhập một lần qua email — không cần mật khẩu.",
+  "auth.modalDescSignUp":
+    "Tạo tài khoản miễn phí với Google, Microsoft hoặc liên kết email một lần để lưu hồ sơ và bản tin xác minh.",
   "auth.closeAria": "Đóng hộp thoại tài khoản",
   "auth.signedInBadge": "Đang đăng nhập",
   "auth.verifiedAccountFallback": "Tài khoản đã xác thực",
@@ -244,13 +247,18 @@ export const vi = {
   "auth.sentBody":
     "Kiểm tra hộp thư {email} (kể cả thư mục Spam). Để hoàn tất đăng nhập, hãy mở liên kết trong cùng trình duyệt bạn đã dùng để yêu cầu.",
   "auth.guestInfoNote":
-    "Đăng nhập giúp lưu hồ sơ quan tâm, mục Xem sau, nguồn theo dõi cá nhân và lịch sử phiên tổng hợp. Bạn vẫn có thể đóng hộp thoại này để dùng VeriBrief ở chế độ ẩn danh.",
+    "Bạn có thể xem minh họa công khai. Hãy đăng nhập để vào Workspace và đồng bộ hồ sơ, mục Xem sau, nguồn theo dõi và lịch sử. Chế độ Local dùng được khi hệ thống chưa cấu hình tài khoản.",
   "auth.emailLabel": "Địa chỉ email",
   "auth.emailInvalid": "Vui lòng nhập địa chỉ email hợp lệ.",
   "auth.magicLinkFooterNote": "Chỉ dùng liên kết xác thực qua email",
   "auth.sending": "Đang gửi…",
   "auth.resendLink": "Gửi lại liên kết",
   "auth.sendLink": "Gửi liên kết đăng nhập",
+  "auth.sendSignUpLink": "Đăng ký bằng liên kết email",
+  "auth.switchToSignUpPrompt": "Chưa có tài khoản?",
+  "auth.switchToSignUpAction": "Đăng ký",
+  "auth.switchToSignInPrompt": "Đã có tài khoản?",
+  "auth.switchToSignInAction": "Đăng nhập",
   "auth.rateLimit": "Bạn vừa yêu cầu liên kết đăng nhập gần đây. Vui lòng chờ ít phút rồi thử lại.",
   "auth.invalidEmail": "Địa chỉ email không hợp lệ. Vui lòng kiểm tra lại.",
   "auth.networkError": "Không thể kết nối tới dịch vụ xác thực. Vui lòng kiểm tra mạng và thử lại.",
@@ -259,7 +267,7 @@ export const vi = {
   "auth.missingConfig": "Thiếu cấu hình đăng nhập.",
   "auth.connectRetry": "Không thể kết nối tới dịch vụ xác thực. Vui lòng thử lại sau.",
   "auth.signOutFailed": "Chưa thể xác nhận đăng xuất trên thiết bị này. Vui lòng thử lại.",
-  "auth.signOutOk": "Đã đăng xuất trên thiết bị này. Bạn có thể tiếp tục ở chế độ ẩn danh.",
+  "auth.signOutOk": "Đã đăng xuất trên thiết bị này. Bạn có thể xem minh họa công khai. Hãy đăng nhập để quay lại Workspace.",
   "auth.signOutLocalOnly":
     "Đã đăng xuất trên thiết bị này. Chưa thể thu hồi phiên trên máy chủ xác thực.",
 
@@ -736,4 +744,100 @@ export const vi = {
   "share.publicErrorDesc": "Không thể tải bản tin chia sẻ từ máy chủ lúc này.",
   "share.publicLoadingAria": "Đang tải bản tin được chia sẻ",
   "share.publicViewAria": "Bản tin chia sẻ chỉ đọc",
+  "share.publicCtaLead": "Tạo bản tin kiểm chứng của bạn",
+  "share.publicCtaAction": "Dùng thử VeriBrief",
+
+  // Landing page (Phase 10)
+  "landing.skipToMain": "Chuyển đến nội dung chính",
+  "landing.navAria": "Điều hướng trang giới thiệu",
+  "landing.brandHomeAria": "VeriBrief — Lên đầu trang",
+  "landing.navOverview": "Tổng quan",
+  "landing.navFeatures": "Tính năng",
+  "landing.navVerification": "Quy trình xác thực",
+  "landing.navSources": "Nguồn tin",
+  "landing.navSignIn": "Đăng nhập",
+  "landing.navSignUp": "Đăng ký",
+  "landing.enterLocal": "Vào Workspace (Local)",
+  "landing.mobileMenuOpenAria": "Mở menu điều hướng",
+  "landing.mobileMenuCloseAria": "Đóng menu điều hướng",
+  "landing.mobileMenuAria": "Menu điều hướng trang giới thiệu",
+  "landing.localModeNote":
+    "Tài khoản chưa được cấu hình trong môi trường này — bạn có thể vào trực tiếp Workspace Local.",
+  "landing.heroEyebrow": "Bản tin công nghệ đặt bằng chứng lên trước",
+  "landing.heroTitle": "Đọc bản tin công nghệ cá nhân hóa — mọi nhận định đều đối chiếu tận câu gốc.",
+  "landing.heroSubtitle":
+    "VeriBrief tổng hợp tin từ nguồn bạn chọn và chỉ xuất bản nhận định đã kiểm chứng khớp nguyên văn với chỉ số câu nguồn đánh số từ 0.",
+  "landing.heroSignUpCta": "Đăng ký miễn phí",
+  "landing.heroDemoCta": "Xem minh họa",
+  "landing.highlightsAria": "Bốn điểm nổi bật của VeriBrief",
+  "landing.highlight1Title": "Nguồn tuyển chọn theo hồ sơ",
+  "landing.highlight1Desc":
+    "Theo dõi RSS, GitHub Releases và arXiv theo chủ đề quan tâm và danh sách loại trừ riêng của từng hồ sơ.",
+  "landing.highlight2Title": "Đối chiếu từng câu nguồn",
+  "landing.highlight2Desc":
+    "Cổng kiểm chứng chỉ xuất bản nhận định đạt trạng thái supported và khớp chỉ số câu gốc đánh số từ 0.",
+  "landing.highlight3Title": "Bản tin song ngữ Anh – Việt",
+  "landing.highlight3Desc":
+    "Đọc tóm tắt và đối chiếu nguyên văn song song bằng tiếng Việt hoặc tiếng Anh, đổi giao diện tức thì.",
+  "landing.highlight4Title": "Lưu, xuất & chia sẻ",
+  "landing.highlight4Desc":
+    "Lưu bài Xem sau, xuất Markdown hoặc JSON đã kiểm chứng, hoặc tạo liên kết chia sẻ chỉ đọc có thể thu hồi.",
+  "landing.demoBadge": "Minh họa",
+  "landing.demoTitle": "Trải nghiệm khung đối chiếu bằng chứng hai cột",
+  "landing.demoHint":
+    "Bấm vào một nhận định để xem câu gốc được đánh dấu chính xác ở cột tài liệu bên cạnh.",
+  "landing.verifyEyebrow": "Quy trình xác thực",
+  "landing.verifyTitle": "Ba bước kiểm chứng trước khi một dòng tin được xuất bản",
+  "landing.verifySubtitle":
+    "Mọi bản nháp đều phải đi qua đồ thị xử lý LangGraph và bị chặn ngay nếu trích dẫn lệch nguyên văn tài liệu nguồn.",
+  "landing.step1Title": "Chọn nguồn & chủ đề",
+  "landing.step1Desc":
+    "Lọc bài viết từ RSS, GitHub, arXiv hoặc tài liệu dán/tải lên theo chủ đề quan tâm, từ khóa loại trừ và khung ngày.",
+  "landing.step2Title": "Pipeline LangGraph soạn & tách nhận định",
+  "landing.step2Desc":
+    "Truy xuất lai BM25 + LSA, khử trùng lặp, xếp hạng và tách bản nháp thành từng nhận định độc lập có con trỏ nguồn.",
+  "landing.step3Title": "Verifier đối chiếu từng câu nguồn",
+  "landing.step3Desc":
+    "Kiểm tra nguyên văn câu gốc ở chỉ số tương ứng; chỉ nhận định supported mới vượt qua Evidence Gate, phần mâu thuẫn bị giữ lại riêng.",
+  "landing.commitmentsTitle": "Cam kết minh bạch kỹ thuật",
+  "landing.commit1Title": "Evidence Gate nghiêm ngặt",
+  "landing.commit1Desc":
+    "Không bao giờ xuất bản hay tải xuống bản nháp trước khi kiểm chứng; nhận định không đủ bằng chứng sẽ bị chặn.",
+  "landing.commit2Title": "Khóa BYOK chỉ nằm trong RAM",
+  "landing.commit2Desc":
+    "Khi dùng khóa API riêng, khóa chỉ lưu trong bộ nhớ phiên trình duyệt — không ghi vào localStorage, cookie hay nhật ký.",
+  "landing.commit3Title": "Chặn SSRF trên mọi lượt tải",
+  "landing.commit3Desc":
+    "SafeFetcher kiểm tra dải IP công khai ở mọi bước chuyển hướng và tôn trọng robots.txt với trang web bài viết.",
+  "landing.commit4Title": "Chế độ Local không cần khóa API",
+  "landing.commit4Desc":
+    "Luồng kiểm chứng cục bộ vận hành hoàn chỉnh không cần khóa LLM trả phí, giúp thử nghiệm an toàn và minh bạch.",
+  "landing.sourcesEyebrow": "Chủ đề & Nguồn tin",
+  "landing.sourcesTitle": "Theo dõi đúng tín hiệu kỹ thuật bạn quan tâm",
+  "landing.sourcesSubtitle":
+    "Kết hợp chủ đề chuẩn hóa với nhiều nhóm nguồn kỹ thuật công khai và tài liệu kiểm chứng trực tiếp.",
+  "landing.topicsHeading": "Chủ đề nổi bật",
+  "landing.sourceGroupsHeading": "Nhóm nguồn được hỗ trợ",
+  "landing.sourceGroup1Title": "RSS & Atom công nghệ",
+  "landing.sourceGroup1Meta": "Hugging Face · Cloudflare · Python Insider",
+  "landing.sourceGroup1Desc":
+    "Cập nhật bài phân tích kỹ thuật và thông báo từ các blog kỹ sư tin cậy, tự động lọc trùng lặp.",
+  "landing.sourceGroup2Title": "GitHub Releases",
+  "landing.sourceGroup2Meta": "Nhật ký phát hành & thay đổi phiên bản",
+  "landing.sourceGroup2Desc":
+    "Theo dõi bản phát hành của thư viện và framework trọng điểm với trích dẫn thẳng về ghi chú phát hành.",
+  "landing.sourceGroup3Title": "Danh mục arXiv",
+  "landing.sourceGroup3Meta": "cs.CL · cs.AI · cs.SE · cs.CR",
+  "landing.sourceGroup3Desc":
+    "Tóm tắt và kiểm chứng tiền ấn phẩm nghiên cứu mới theo đúng tóm tắt học thuật gốc.",
+  "landing.sourceGroup4Title": "Văn bản dán & tệp tải lên",
+  "landing.sourceGroup4Meta": ".txt · .md · ghi chú kỹ thuật",
+  "landing.sourceGroup4Desc":
+    "Kiểm chứng nhanh tài liệu nội bộ, ghi chú họp hoặc bài viết dán trực tiếp mà không yêu cầu URL công khai.",
+  "landing.bottomCtaTitle": "Sẵn sàng đọc bản tin công nghệ có bằng chứng kiểm chứng?",
+  "landing.bottomCtaSubtitle":
+    "Bắt đầu với hồ sơ quan tâm của riêng bạn và kiểm chứng từng nhận định đối chiếu trực tiếp câu nguồn.",
+  "landing.footerTagline": "Nền tảng bản tin công nghệ đối chiếu bằng chứng từng câu nguồn.",
+  "landing.footerProject": "Dự án CS311",
+  "landing.footerAria": "Chân trang VeriBrief",
 } as const;

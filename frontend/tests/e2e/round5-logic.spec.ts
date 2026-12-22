@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { makeResult, pasteText } from "../fixtures.ts";
-import { expandStepper, gotoWorkbench, mockHealth, mockResult, openByok, openDevInputs, railClick, usePageChecks, verifyFirstDiscoverCard } from "./workbench.ts";
+import { enterLocalWorkspace, expandStepper, gotoWorkbench, mockHealth, mockResult, openByok, openDevInputs, railClick, usePageChecks, verifyFirstDiscoverCard } from "./workbench.ts";
 
 usePageChecks(test);
 
 test("keeps the BYOK draft and restores visible focus after resizing (FE-44)", async ({ page }) => {
   await mockHealth(page, true);
   await page.goto("/");
+  await enterLocalWorkspace(page);
   const initial = page.viewportSize()!;
   const startMobile = initial.width < 900;
   await openByok(page);
@@ -32,6 +33,7 @@ test("out-of-range Studio inputs clear the previous reader without posting (FE-3
     if (request.method() === "POST" && request.url().endsWith("/api/briefs/stream")) posts += 1;
   });
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await railClick(page, "dev-studio-btn");
   await page.getByTestId("dev-quick-run-btn").click();
   await expect(page.getByTestId("export-download-json")).toBeEnabled();
@@ -54,6 +56,7 @@ test("rejects a partial publication date and accepts blank and complete dates (F
     }
   });
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await openDevInputs(page);
   await page.getByTestId("paste-mode-articles").click();
   await page.getByLabel("Nội dung *", { exact: true }).fill(pasteText);
@@ -125,6 +128,7 @@ test("locks the annotation draft during save and refresh (FE-50)", async ({ page
   });
 
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await railClick(page, "dev-studio-btn");
   await page.getByTestId("dev-quick-run-btn").click();
   await expect(page.getByTestId("export-download-json")).toBeEnabled();
@@ -188,6 +192,7 @@ for (const missing of ["interests", "sources"] as const) {
       return route.abort();
     });
     await page.goto("/");
+    await enterLocalWorkspace(page);
     if (missing === "interests") {
       await openDevInputs(page);
       await page.locator("#paste-single-text").fill(pasteText);

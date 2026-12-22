@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../src/App.tsx";
 import type { BriefRequest, DiscoverTopic, RetrieveRequest } from "../src/api/types.ts";
+import { renderLocalWorkspace } from "./appTestHelpers.tsx";
 import { DISCOVER_DEFAULT_INTERESTS } from "../src/lib/discover.ts";
 import { THEME_STORAGE_KEY } from "../src/lib/theme.ts";
 import {
@@ -105,7 +105,7 @@ describe("Phase 8 Theme & Pre-paint Script", () => {
   it("defaults to system theme, follows live OS updates, overrides manually, and resets cleanly", async () => {
     const media = installMatchMedia(true);
     setupPhase8Mocks();
-    render(<App />);
+    await renderLocalWorkspace();
 
     await screen.findByTestId("discover-grid");
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
@@ -149,7 +149,7 @@ describe("Phase 8 Theme & Pre-paint Script", () => {
 describe("Phase 8 Discover Feed", () => {
   it("loads Discover immediately with the active default interests and zero LLM calls", async () => {
     const { discoverCalls, streamCalls, retrieveCalls } = setupPhase8Mocks();
-    render(<App />);
+    await renderLocalWorkspace();
 
     await screen.findByTestId("discover-card-featured-a_disc_1");
     expect(discoverCalls).toHaveLength(1);
@@ -164,7 +164,7 @@ describe("Phase 8 Discover Feed", () => {
 
   it("switches all 7 Topic Pills with exact contract topic params and shows fallback metadata on topic=all", async () => {
     const { discoverCalls } = setupPhase8Mocks();
-    render(<App />);
+    await renderLocalWorkspace();
     await screen.findByTestId("discover-grid");
 
     const topics: DiscoverTopic[] = ["all", "ai_llm", "systems", "security", "open_source", "arxiv", "for_you"];
@@ -189,7 +189,7 @@ describe("Phase 8 Discover Feed", () => {
           { status: 503 },
         ),
     });
-    render(<App />);
+    await renderLocalWorkspace();
 
     const err = await screen.findByTestId("discover-error");
     expect(err.textContent).toContain("storage_unavailable");
@@ -200,7 +200,7 @@ describe("Phase 8 Discover Feed", () => {
     setupPhase8Mocks({
       discover: () => Response.json(makeDiscoverResponse("for_you", makeDiscoverCards("for_you").slice(0, 3))),
     });
-    render(<App />);
+    await renderLocalWorkspace();
 
     await screen.findByTestId("discover-card-a_disc_1");
     expect(screen.queryByTestId("discover-card-featured-a_disc_1")).toBeNull();
@@ -210,7 +210,7 @@ describe("Phase 8 Discover Feed", () => {
 describe("Phase 8 Search/Retrieve, Multi-Select Basket & On-Demand Verify", () => {
   it("uses the server-default profile for guest Discover, search and verify before customization and after reset", async () => {
     const { discoverCalls, retrieveCalls, streamCalls } = setupPhase8Mocks();
-    render(<App />);
+    await renderLocalWorkspace();
 
     const checkDefaultActions = async (run: number) => {
       await screen.findByTestId("discover-grid");
@@ -245,7 +245,7 @@ describe("Phase 8 Search/Retrieve, Multi-Select Basket & On-Demand Verify", () =
 
   it("submits POST /api/retrieve with active profile, displays reasons/run_mode, and verifies selected article_ids", async () => {
     const { retrieveCalls, streamCalls } = setupPhase8Mocks();
-    render(<App />);
+    await renderLocalWorkspace();
     await screen.findByTestId("discover-grid");
 
     // Select one article from Discover first
@@ -323,7 +323,7 @@ describe("Phase 8 Search/Retrieve, Multi-Select Basket & On-Demand Verify", () =
     setupPhase8Mocks({
       retrieve: () => Response.json(body, { status }),
     });
-    render(<App />);
+    await renderLocalWorkspace();
     await screen.findByTestId("discover-grid");
 
     fireEvent.click(screen.getByTestId("rail-search-trigger"));
@@ -343,7 +343,7 @@ describe("Phase 8 Search/Retrieve, Multi-Select Basket & On-Demand Verify", () =
           { status: 422 },
         ),
     });
-    render(<App />);
+    await renderLocalWorkspace();
     await screen.findByTestId("discover-grid");
 
     fireEvent.click(screen.getByTestId("discover-select-a_disc_1"));
@@ -363,7 +363,7 @@ describe("Phase 8 Search/Retrieve, Multi-Select Basket & On-Demand Verify", () =
 
   it("creates an active custom profile when the guest adds one interest to Mặc định", async () => {
     const { discoverCalls, retrieveCalls, streamCalls } = setupPhase8Mocks();
-    render(<App />);
+    await renderLocalWorkspace();
     await screen.findByTestId("discover-grid");
 
     fireEvent.click(screen.getByTestId("rail-nav-profile"));
@@ -399,7 +399,7 @@ describe("Phase 8 Search/Retrieve, Multi-Select Basket & On-Demand Verify", () =
 describe("Phase 8 Personalization Drawer (B1 & Dual Language Controls)", () => {
   it("sends only real server source IDs, separates article vs output language, clears basket on filter change, and resets guest overrides", async () => {
     const { discoverCalls, streamCalls } = setupPhase8Mocks();
-    render(<App />);
+    await renderLocalWorkspace();
     await screen.findByTestId("discover-grid");
 
     // Queue an article in basket before changing filters

@@ -16,6 +16,7 @@ import {
   expectContrast,
   expectMobileTargets,
   expectNoHorizontalOverflow,
+  enterLocalWorkspace,
   gotoWorkbench,
   mockHealth,
   openMobileRail,
@@ -35,6 +36,7 @@ async function openSearch(page: Page) {
 test("Search keeps its shortcut and has one query clear button", async ({ page }) => {
   await mockHealth(page);
   await page.goto("/");
+  await enterLocalWorkspace(page);
   const rail = page.getByTestId("left-rail");
   await expect(rail).not.toContainText("Ctrl K");
   await expect(rail.getByTestId("rail-search-trigger")).toContainText("Tìm kiếm & Truy xuất (Ctrl+K)");
@@ -64,6 +66,7 @@ test("filter changes clear the basket and abort a stale search without clearing 
     await route.fulfill({ json: makeRetrieveResponse("RAG") }).catch(() => {});
   });
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await openSearch(page);
   const query = page.getByTestId("search-query-input");
   await query.fill("RAG");
@@ -109,6 +112,7 @@ for (const width of [390, 960, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await mockHealth(page);
     await page.goto("/");
+    await enterLocalWorkspace(page);
     const opener = await openSearch(page);
     const panel = page.getByTestId("search-panel");
     const query = page.getByTestId("search-query-input");
@@ -156,6 +160,7 @@ test.describe("Phase 8 Theme System & Pre-Paint Script", () => {
     });
 
     await page.goto("/");
+    await enterLocalWorkspace(page);
     expect(themeBeforeReact).toBe("dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#141619");
@@ -166,6 +171,7 @@ test.describe("Phase 8 Theme System & Pre-Paint Script", () => {
     await mockHealth(page);
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
+    await enterLocalWorkspace(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
 
@@ -186,6 +192,7 @@ test.describe("Phase 8 Theme System & Pre-Paint Script", () => {
 
     // Reload preserves manual light override before paint
     await page.reload();
+    await enterLocalWorkspace(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
     // Reset to "Theo hệ thống" clears veribrief-theme and syncs immediately to OS dark

@@ -3,13 +3,19 @@ import type { Page } from "@playwright/test";
 import type { AdlcMetricPoint, BriefRequest, PersonalSource, Profile, ProfileInput, RunSummary } from "../../src/api/types.ts";
 import { DISCOVER_DEFAULT_INTERESTS } from "../../src/lib/discover.ts";
 import { health, makeDiscoverResponse, makeResult, makeRetrieveResponse, sseForResult } from "../fixtures.ts";
-import { defaultCorpusStats, expectCleanCallback, expectNoHorizontalOverflow, fixtureAuthCode, gotoWorkbench, mockDiscover, mockHealth, openByok, pkceSession, railClick, seedPkceVerifier, usePageChecks, verifyFirstDiscoverCard } from "./workbench.ts";
+import { defaultCorpusStats, enterLocalWorkspace, expectCleanCallback, expectNoHorizontalOverflow, fixtureAuthCode, gotoWorkbench, mockDiscover, mockHealth, openByok, openLandingSignIn, pkceSession, railClick, seedPkceVerifier, usePageChecks, verifyFirstDiscoverCard } from "./workbench.ts";
 
 const email = "account@example.invalid";
 const accessToken = "wave2-access-token-fixture";
 const refreshToken = "wave2-refresh-token-fixture";
 const sessionKey = "sb-wave2-auth-token";
 const authorization = `Bearer ${accessToken}`;
+const nextAccount = {
+  id: "31f800cb-bdfa-4a74-a4fa-c0de07653b43",
+  email: "next@example.invalid",
+  accessToken: "next-account-fixture",
+};
+const nextAuthorization = `Bearer ${nextAccount.accessToken}`;
 const result = makeResult();
 const personalProfile = {
   ...result.profile,
@@ -86,6 +92,46 @@ async function mockAuth(page: Page, appURL: string, account = {
 
 function magicLink() {
   return `/?callback=1&code=${fixtureAuthCode}`;
+}
+
+function mockNextAccountData(page: Page) {
+  return page.route("**/api/me/**", (route) => {
+    const request = route.request();
+    if (request.headers().authorization !== nextAuthorization) return route.fallback();
+    expect(request.method()).toBe("GET");
+    const path = new URL(request.url()).pathname;
+    return route.fulfill({ json: path.endsWith("/runs") ? { items: [], next_cursor: null }
+      : path.endsWith("/saved") ? { items: [] } : [] });
+  });
+}
+
+async function signInNextAccount(page: Page, baseURL: string) {
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  const other = await page.context().newPage();
+  try {
+    await mockAuth(other, baseURL, nextAccount);
+    await mockAccount(other);
+    await mockNextAccountData(other);
+    await other.goto(magicLink());
+    await expect(page.getByTestId("rail-account-btn")).toHaveAttribute(
+      "aria-label", `Tài khoản đã đăng nhập: ${nextAccount.email}`,
+    );
+    await expect(other.getByTestId("discover-grid")).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  } finally {
+    await other.close();
+  }
+}
+
+function captureAnonymousWorkspaceRequests(page: Page) {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/api\/(discover|me|briefs)(?:\/|$)/.test(path) && !request.headers().authorization) {
+      requests.push(path);
+    }
+  });
+  return requests;
 }
 
 async function mockProfileEdits(page: Page, profile: Profile) {
@@ -617,9 +663,7 @@ for (const partialCatalog of [false, true]) {
 }
 
 test("switching accounts clears private account state while the new profile loads", async ({ page, context, baseURL }) => {
-  const nextAccount = { id: "31f800cb-bdfa-4a74-a4fa-c0de07653b43",
-    email: "next@example.invalid", accessToken: "next-account-fixture" };
-  await mockAuth(page, baseURL!);
+  await mockAuth(page, baseURL!, undefined, true);
   let finishNext!: () => void;
   const pendingNext = new Promise<void>((resolve) => { finishNext = resolve; });
   let finishPrevious!: () => void;
@@ -659,8 +703,13 @@ test("switching accounts clears private account state while the new profile load
     await page.getByTestId("server-history-load-more").click();
     await paging;
     await railClick(page, "rail-nav-sources");
+    await railClick(page, "dev-studio-btn");
+    await expect(page.getByTestId("dev-studio-workspace")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "dev");
     await other.goto(magicLink());
     await expect(accountButton).toHaveAttribute("aria-label", `Tài khoản đã đăng nhập: ${nextAccount.email}`);
+    await expect(page.locator("html")).toHaveAttribute("data-mode", "user");
+    await expect(page.getByTestId("dev-studio-workspace")).toHaveCount(0);
     await railClick(page, "rail-account-btn");
     await expect(page.getByTestId("auth-user-email")).toHaveText(nextAccount.email);
     await page.keyboard.press("Escape");
@@ -690,42 +739,84 @@ for (const status of [503, "offline"] as const) {
     await page.getByTestId("auth-signout-btn").click();
     await expect(page.getByTestId("toast-host")).toContainText("Chưa thể thu hồi phiên");
     await page.reload();
-    await expect(page.getByTestId("rail-auth-btn")).toBeAttached();
+    await expect(page.getByTestId("landing-nav-signup")).toBeVisible();
   });
 }
 
 for (const status of [204, 503] as const) {
-  test(`late logout ${status} preserves the anonymous brief, history and draft`, async ({ page, baseURL }) => {
+  test(`late logout ${status} preserves new account state in the same document`, async ({ page, baseURL }) => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    await mockAuth(page, baseURL!, undefined, false, status, gate);
+    await mockAuth(page, baseURL!, undefined, true, status, gate);
     await mockAccount(page);
+    await mockNextAccountData(page);
+    let historyCreated = false;
+    await page.route("**/api/me/runs?*", (route) =>
+      route.request().headers().authorization === nextAuthorization
+        ? route.fulfill({ json: { items: historyCreated ? [savedRun] : [], next_cursor: null } })
+        : route.fallback());
+    await page.route(`**/api/me/runs/${savedRun.run_id}`, (route) => {
+      expect(route.request().headers().authorization).toBe(nextAuthorization);
+      return route.fulfill({ json: { ...result, workspace: "user" } });
+    });
+    await page.route("**/api/dev/metrics/adlc?*", (route) => route.fulfill({ json: { series: [] } }));
     await page.route("**/api/briefs/stream", (route) => {
-      expect(route.request().headers().authorization).toBeUndefined();
+      expect(route.request().headers().authorization).toBe(nextAuthorization);
+      if (route.request().postDataJSON().workspace !== "dev") historyCreated = true;
       return route.fulfill({ contentType: "text/event-stream", body: sseForResult(result) });
     });
+    const anonymousRequests = captureAnonymousWorkspaceRequests(page);
     try {
       await page.goto(magicLink());
       await expect(page.getByTestId("rail-account-btn")).toBeAttached();
+      const timeOrigin = await page.evaluate(() => performance.timeOrigin);
       await railClick(page, "rail-account-btn");
+      const logoutUrl = "https://wave2.invalid/auth/v1/logout?*";
+      const logoutStarted = page.waitForRequest(logoutUrl);
       await page.getByTestId("auth-signout-btn").click();
-      await expect(page.getByTestId("rail-auth-btn")).toBeAttached();
+      await logoutStarted;
+      await expect(page.getByTestId("landing-page")).toBeVisible();
+      await expect(page.getByTestId("app-shell")).toHaveCount(0);
+      expect(anonymousRequests).toEqual([]);
+
+      await signInNextAccount(page, baseURL!);
+      await railClick(page, "dev-studio-btn");
+      const devRun = page.waitForResponse("**/api/briefs/stream");
+      await page.getByTestId("dev-quick-run-btn").click();
+      expect((await devRun).ok()).toBe(true);
+      await page.getByTestId("dev-tab-adlc").click();
+      const sessionRun = page.getByTestId(`adlc-run-${result.run_id}`);
+      await expect(sessionRun).toBeVisible();
+      await page.getByTestId("dev-exit-btn").click();
+
       await verifyFirstDiscoverCard(page);
       const claim = page.getByTestId("claim-cl_supported");
       await expect(claim).toBeVisible();
       await railClick(page, "rail-nav-profile");
       const draft = page.getByTestId("profile-card-ai-rag")
         .getByRole("textbox", { name: /Thêm chủ đề quan tâm/ });
-      await draft.fill("Chủ đề của phiên ẩn danh");
+      await draft.fill("Chủ đề của tài khoản mới");
+      const completion = page.waitForResponse(logoutUrl);
       release();
-      await expect(page.getByTestId("toast-host")).toContainText(
-        status === 204 ? "Bạn có thể tiếp tục ở chế độ ẩn danh" : "Chưa thể thu hồi phiên",
+      const logout = await completion;
+      expect(logout.status()).toBe(status);
+      await logout.finished();
+      await page.evaluate(() => new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      await expect(page.getByTestId("rail-account-btn")).toHaveAttribute(
+        "aria-label", `Tài khoản đã đăng nhập: ${nextAccount.email}`,
       );
-      await expect(draft).toHaveValue("Chủ đề của phiên ẩn danh");
+      await expect(page.getByTestId("toast-host")).not.toContainText(/Đã đăng xuất|Chưa thể thu hồi phiên/);
+      await expect(draft).toHaveValue("Chủ đề của tài khoản mới");
       await page.getByRole("tab", { name: /Lịch sử phiên/ }).click();
-      await expect(page.getByTestId(`history-item-${result.run_id}`)).toBeVisible();
-      await page.getByTestId(`history-restore-${result.run_id}`).click();
+      await expect(page.getByTestId(`server-history-item-${result.run_id}`)).toBeVisible();
+      await page.getByTestId(`server-history-restore-${result.run_id}`).click();
       await expect(claim).toBeVisible();
+      await railClick(page, "dev-studio-btn");
+      await page.getByTestId("dev-tab-adlc").click();
+      await expect(sessionRun).toBeVisible();
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+      expect(anonymousRequests).toEqual([]);
     } finally {
       release();
     }
@@ -835,16 +926,29 @@ test("an over-limit account can verify after reload and turn off extra sources",
 test("signing out discards Dev credentials and account drafts", async ({ page, baseURL }) => {
   await mockAuth(page, baseURL!, undefined, true);
   await mockAccount(page);
+  await mockNextAccountData(page);
+  await page.route("**/api/dev/metrics/adlc?*", (route) => route.fulfill({ json: { series: [] } }));
+  const anonymousRequests = captureAnonymousWorkspaceRequests(page);
+  const oldRun = { ...result, run_id: "run_prior_dev_fixture" };
   await page.route("**/api/briefs/stream", (route) => {
-    expect(route.request().headers()["x-llm-api-key"]).toBeUndefined();
-    expect(route.request().headers().authorization).toBeUndefined();
+    const headers = route.request().headers();
+    if (headers.authorization === authorization) {
+      return route.fulfill({ contentType: "text/event-stream", body: sseForResult(oldRun) });
+    }
+    expect(headers["x-llm-api-key"]).toBeUndefined();
+    expect(headers.authorization).toBe(nextAuthorization);
     return route.fulfill({ contentType: "text/event-stream", body: sseForResult(result) });
   });
   await page.goto(magicLink());
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
   await expect(page.getByTestId("rail-account-btn")).toBeAttached();
   await openByok(page);
   await page.getByTestId("byok-api-key-input").fill("fake-byok-account-fixture");
   await page.getByTestId("byok-save-btn").click();
+  await page.getByTestId("dev-quick-run-btn").click();
+  await page.getByTestId("dev-tab-adlc").click();
+  const oldSessionRun = page.getByTestId(`adlc-run-${oldRun.run_id}`);
+  await expect(oldSessionRun).toBeVisible();
   await page.getByTestId("dev-exit-btn").click();
   await railClick(page, "rail-nav-profile");
   await expect(page.getByTestId(`profile-card-${personalProfile.id}`)).toBeVisible();
@@ -853,14 +957,29 @@ test("signing out discards Dev credentials and account drafts", async ({ page, b
   await draft.fill("Bản nháp riêng");
   await railClick(page, "rail-account-btn");
   await page.getByTestId("auth-signout-btn").click();
+  await expect(page.getByTestId("landing-page")).toBeVisible();
+  await expect(page.getByTestId("toast-host")).toContainText(
+    "Bạn có thể xem minh họa công khai. Hãy đăng nhập để quay lại Workspace.",
+  );
+  await expect(page.getByTestId("app-shell")).toHaveCount(0);
+  expect(anonymousRequests).toEqual([]);
+  await signInNextAccount(page, baseURL!);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
   await railClick(page, "rail-nav-profile");
   await expect(draft).toHaveValue("");
   await openByok(page);
   await expect(page.getByTestId("byok-api-key-input")).toHaveValue("");
   await page.getByTestId("byok-close-btn").click();
+  await page.getByTestId("dev-tab-adlc").click();
+  await expect(oldSessionRun).toHaveCount(0);
+  await page.getByTestId("dev-tab-overrides").click();
   const stream = page.waitForResponse("**/api/briefs/stream");
   await page.getByTestId("dev-quick-run-btn").click();
-  expect((await stream).ok()).toBe(true);
+  const nextRun = await stream;
+  expect(nextRun.ok()).toBe(true);
+  expect(nextRun.request().headers().authorization).toBe(nextAuthorization);
+  expect(nextRun.request().headers()["x-llm-api-key"]).toBeUndefined();
+  expect(anonymousRequests).toEqual([]);
 });
 
 test("a pending history restore cannot replace a newer brief after a workspace switch", async ({ page, baseURL }) => {
@@ -902,6 +1021,7 @@ test("a pending history restore cannot replace a newer brief after a workspace s
 test("closing personalization drawer resets unsaved draft when switching profiles", async ({ page }) => {
   await mockHealth(page);
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await page.getByTestId("personalize-btn").click();
   const draft = page.getByTestId("personalize-interest-input");
   await draft.fill("Chủ đề của hồ sơ trước");
@@ -1044,8 +1164,8 @@ const metrics: AdlcMetricPoint = {
 
 test("magic link resend uses the same address and focuses invalid input", async ({ page, baseURL }) => {
   await mockAuth(page, baseURL!);
-  await gotoWorkbench(page, "light");
-  await railClick(page, "rail-auth-btn");
+  await page.goto("/");
+  await openLandingSignIn(page);
   const input = page.getByTestId("auth-email-input");
   const submit = page.getByTestId("auth-submit-btn");
   await input.fill(email);
@@ -1100,6 +1220,7 @@ for (const theme of ["light", "dark"] as const) {
       page.on("console", (message) => consoleMessages.push(message.text()));
       await mockAuth(page, baseURL);
       await mockAccount(page);
+      await mockNextAccountData(page);
       await page.route("**/api/briefs/stream", (route) => {
         expect(route.request().headers().authorization).toBe(authorization);
         expect(route.request().postData()).not.toContain(accessToken);
@@ -1109,8 +1230,9 @@ for (const theme of ["light", "dark"] as const) {
         return route.fulfill({ contentType: "text/event-stream", body: sseForResult(result) });
       });
 
-      await gotoWorkbench(page, theme);
-      await railClick(page, "rail-auth-btn");
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto("/");
+      await openLandingSignIn(page);
       await page.getByTestId("auth-email-input").fill(email);
       const otpRequest = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === "/auth/v1/otp");
       await page.getByTestId("auth-submit-btn").click();
@@ -1172,13 +1294,23 @@ for (const theme of ["light", "dark"] as const) {
 
       await railClick(page, "rail-account-btn");
       await expect(page.getByTestId("auth-user-email")).toHaveText(email);
+      const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+      const anonymousRequests = captureAnonymousWorkspaceRequests(page);
       await page.getByTestId("auth-signout-btn").click();
       await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), sessionKey)).toBeNull();
+      await expect(page.getByTestId("landing-page")).toBeVisible();
       await expect(page.getByTestId("claim-cl_supported")).toHaveCount(0);
+      await expect(page.getByTestId("app-shell")).toHaveCount(0);
+      expect(anonymousRequests).toEqual([]);
+      await signInNextAccount(page, baseURL);
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
       await railClick(page, "rail-nav-profile");
       await expect(profile).toHaveCount(0);
       await page.getByRole("tab", { name: /Lịch sử phiên/ }).click();
-      await expect(page.getByTestId("session-history-empty")).toBeVisible();
+      await expect(page.getByTestId("server-history-empty")).toBeVisible();
+      await expect(page.getByTestId(`server-history-item-${savedRun.run_id}`)).toHaveCount(0);
+      await expect(page.getByTestId("server-history-item-run_older_fixture")).toHaveCount(0);
+      expect(anonymousRequests).toEqual([]);
       expect(consoleMessages.join("\n")).not.toContain(accessToken);
     });
 

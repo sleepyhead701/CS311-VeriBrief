@@ -129,6 +129,7 @@ export function usePageChecks(
 export async function openMobileRail(page: Page) {
   const menu = page.getByTestId("mobile-menu-btn");
   const shell = page.getByTestId("app-shell");
+  await expect(shell).toBeVisible();
   if (await menu.isVisible() && !(await shell.getAttribute("class"))?.includes("mobile-rail-open")) {
     await menu.click();
   }
@@ -150,10 +151,29 @@ export async function openByok(page: Page) {
 
 export type Theme = "light" | "dark";
 
+export async function enterLocalWorkspace(page: Page) {
+  await page.getByTestId("landing-nav-local").click();
+  await expect(page.getByTestId("app-shell")).toBeVisible();
+}
+
 export async function gotoWorkbench(page: Page, theme: Theme) {
   await page.emulateMedia({ colorScheme: theme });
   await page.goto("/");
+  await enterLocalWorkspace(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+}
+
+export async function openLandingMenu(page: Page) {
+  await expect(page.getByTestId("landing-navbar")).toBeVisible();
+  const menu = page.getByTestId("landing-mobile-menu-btn");
+  if (await menu.isVisible() && await menu.getAttribute("aria-expanded") === "false") {
+    await menu.click();
+  }
+}
+
+export async function openLandingSignIn(page: Page) {
+  await openLandingMenu(page);
+  await page.getByTestId("landing-nav-signin").click();
 }
 
 export async function verifyFirstDiscoverCard(page: Page) {
