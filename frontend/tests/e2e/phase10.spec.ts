@@ -132,7 +132,6 @@ for (const lang of ["vi", "en"] as const) {
       if (authEnabled) await mockEnabledHealth(page);
       else await mockHealth(page);
       await page.goto("/");
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const navbar = page.getByTestId("landing-navbar");
 
       for (const width of [1280, 1121, 960, 912, 901, 390]) {
@@ -145,8 +144,9 @@ for (const lang of ["vi", "en"] as const) {
           await expect(menu).toHaveCount(0);
           await expect(navbar.getByTestId("landing-nav-overview")).toBeVisible();
         }
-        const controls = await navbar.locator("a:visible, button:visible").evaluateAll((elements) =>
-          elements.map((element) => {
+        const controls = await navbar.locator("a:visible, button:visible").evaluateAll(async (elements) => {
+          await document.fonts.ready;
+          return elements.map((element) => {
             const box = element.getBoundingClientRect();
             const range = document.createRange();
             range.selectNodeContents(element);
@@ -158,7 +158,8 @@ for (const lang of ["vi", "en"] as const) {
               top: box.top,
               bottom: box.bottom,
             };
-          }));
+          });
+        });
         expect(controls.length).toBeGreaterThan(4);
         for (const [index, control] of controls.entries()) {
           expect(control.right, `${control.label} at ${width}px`).toBeLessThanOrEqual(width);
